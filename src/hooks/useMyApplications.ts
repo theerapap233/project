@@ -25,6 +25,7 @@ export const useMyApplications = () => {
   const counts = useMemo(() => ({
     total: myApplications.length,
     submitted: myApplications.filter(a => a.status === 'submitted').length,
+    interview: myApplications.filter(a => a.status === 'interview').length,
     approved: myApplications.filter(a => a.status === 'approved').length,
     rejected: myApplications.filter(a => a.status === 'rejected').length
   }), [myApplications]);

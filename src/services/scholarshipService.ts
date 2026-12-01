@@ -108,6 +108,19 @@ const mapProgramToScholarship = (row: DbScholarshipProgram): Scholarship => {
   };
 };
 
+/**
+ * Supabase ไม่แจ้ง error ถ้า RLS ไม่อนุญาตให้แก้/ลบ แต่จะไม่มีแถวไหนถูกเปลี่ยนเลย
+ * จึงต้องเช็กเองว่ามีแถวถูกเปลี่ยนจริง ไม่อย่างนั้นหน้าเว็บจะขึ้นว่าบันทึกสำเร็จทั้งที่ไม่ได้บันทึก
+ */
+const assertRowsChanged = (data: unknown, action: string) => {
+  if (!Array.isArray(data) || data.length === 0) {
+    throw new Error(
+      `${action}: ไม่มีข้อมูลถูกบันทึกในฐานข้อมูล (สิทธิ์ RLS ของตาราง scholarship_programs ไม่อนุญาต) ` +
+      'กรุณารันไฟล์ supabase/scholarship_programs_write_policy.sql'
+    );
+  }
+};
+
 export const scholarshipService = {
   /**
    * ดึงโครงการทุนทั้งหมดจากตาราง scholarship_programs เชื่อมกับ scholarship_categories
@@ -235,12 +248,14 @@ export const scholarshipService = {
     if (!isSupabaseConfigured()) return false;
 
     try {
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from('scholarship_programs')
         .update({ is_open: isOpen, updated_at: new Date().toISOString() })
-        .eq('id', programId);
+        .eq('id', programId)
+        .select('id');
 
       if (error) throw error;
+      assertRowsChanged(data, 'เปิด/ปิดรับสมัครทุน');
       return true;
     } catch (err) {
       console.error('Error updating scholarship status:', err);
@@ -274,12 +289,14 @@ export const scholarshipService = {
       if (sch.minGPAX !== undefined) updates.min_gpax = sch.minGPAX;
       if (sch.targetYears !== undefined) updates.target_years = sch.targetYears;
 
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from('scholarship_programs')
         .update(updates)
-        .eq('id', programId);
+        .eq('id', programId)
+        .select('id');
 
       if (error) throw error;
+      assertRowsChanged(data, 'แก้ไขข้อมูลทุน');
       return true;
     } catch (err) {
       console.error('Error updating scholarship in Supabase:', err);
@@ -295,16 +312,18 @@ export const scholarshipService = {
     if (!isSupabaseConfigured()) return false;
 
     try {
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from('scholarship_programs')
         .update({
           application_start_date: startDate,
           deadline: `${deadline}T00:00:00.000Z`,
           updated_at: new Date().toISOString()
         })
-        .in('id', programIds);
+        .in('id', programIds)
+        .select('id');
 
       if (error) throw error;
+      assertRowsChanged(data, 'ปรับวันรับสมัคร');
       return true;
     } catch (err) {
       console.error('Error updating scholarship dates in Supabase:', err);
@@ -316,12 +335,14 @@ export const scholarshipService = {
     if (!isSupabaseConfigured()) return false;
 
     try {
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from('scholarship_programs')
         .update({ term, updated_at: new Date().toISOString() })
-        .in('id', programIds);
+        .in('id', programIds)
+        .select('id');
 
       if (error) throw error;
+      assertRowsChanged(data, 'ปรับภาคการศึกษา');
       return true;
     } catch (err) {
       console.error('Error updating scholarship terms in Supabase:', err);
@@ -336,12 +357,14 @@ export const scholarshipService = {
     if (!isSupabaseConfigured()) return false;
 
     try {
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from('scholarship_programs')
         .delete()
-        .eq('id', programId);
+        .eq('id', programId)
+        .select('id');
 
       if (error) throw error;
+      assertRowsChanged(data, 'ลบทุน');
       return true;
     } catch (err) {
       console.error('Error deleting scholarship from Supabase:', err);

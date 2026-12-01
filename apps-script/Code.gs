@@ -1,5 +1,5 @@
 /**
- * อีเมลสรุปผู้สมัครทุนรายวัน — Google Apps Script
+ * อีเมลสรุปผู้สมัครทุนรายวัน + แจ้งผลถึงนักศึกษา — Google Apps Script
  * ระบบทุนการศึกษา ภาควิชาคณิตศาสตร์ มจพ.
  *
  * วิธีใช้ (ดูรายละเอียดใน apps-script/README.md)
@@ -9,6 +9,7 @@
  * 4. เลือกฟังก์ชัน setupTrigger แล้วกด "เรียกใช้" ครั้งเดียว
  *
  * เวลาส่ง ผู้รับ และการเปิด/ปิด ตั้งได้จากหน้าเว็บ (แท็บ "แจ้งเตือนอีเมล")
+ * แจ้งผลถึงนักศึกษา (อนุมัติทุน / นัดสัมภาษณ์) ต้องรัน supabase/student_result_emails.sql ก่อน
  * สคริปต์ตรวจทุก 10 นาที จึงส่งช้ากว่าเวลาที่ตั้งได้ไม่เกินประมาณ 10 นาที
  */
 
@@ -43,6 +44,11 @@ function testConnection() {
   Logger.log('เชื่อมต่อ Supabase สำเร็จ');
   Logger.log('เปิดใช้งาน: ' + settings.enabled + ' | เวลาส่ง: ' + settings.send_time + ' | ผู้รับ: ' + (settings.recipients || []).join(', '));
   Logger.log('ผู้สมัครใน 24 ชม. ที่ผ่านมา: ' + apps.length + ' ใบสมัคร');
+  if (settings.student_notify_time !== undefined) {
+    Logger.log('แจ้งผลนักศึกษา: ' + settings.student_notify_enabled + ' | เวลาส่ง: ' + settings.student_notify_time);
+  } else {
+    Logger.log('ยังไม่ได้รัน supabase/student_result_emails.sql (ส่วนแจ้งผลนักศึกษายังไม่ทำงาน)');
+  }
   Logger.log('โควตาอีเมลคงเหลือวันนี้: ' + MailApp.getRemainingDailyQuota());
 }
 
@@ -69,6 +75,19 @@ function checkAndSend() {
       sendDaily_(settings, now, today);
     } else {
       updateSettings_({ last_run_at: now.toISOString() });
+    }
+
+    // 3) แจ้งผลถึงนักศึกษา (มีเมื่อรัน student_result_emails.sql แล้ว)
+    if (settings.student_notify_time !== undefined) {
+      if (settings.student_preview_requested_at) {
+        sendStudentPreview_(settings, now);
+      }
+      const studentDue = settings.student_notify_enabled &&
+        settings.student_last_notify_date !== today &&
+        nowHHmm >= settings.student_notify_time;
+      if (studentDue) {
+        sendStudentResults_(settings, now, today);
+      }
     }
   } finally {
     lock.releaseLock();
@@ -204,7 +223,7 @@ function buildEmail_(apps, since, until, isTest) {
 
 /* ========================= Supabase ========================= */
 
-function supabase_(method, path, payload) {
+function supabase_(method, path, payload, prefer) {
   const props = PropertiesService.getScriptProperties();
   const url = (props.getProperty('SUPABASE_URL') || '').replace(/\/+$/, '');
   const key = props.getProperty('SUPABASE_KEY') || '';
@@ -216,7 +235,7 @@ function supabase_(method, path, payload) {
     headers: {
       apikey: key,
       Authorization: 'Bearer ' + key,
-      Prefer: 'return=minimal'
+      Prefer: prefer || 'return=minimal'
     },
     contentType: 'application/json',
     muteHttpExceptions: true
@@ -239,6 +258,9 @@ function getSettings_() {
   }
   const s = rows[0];
   s.send_time = /^\d{2}:\d{2}$/.test(s.send_time || '') ? s.send_time : '18:00';
+  if (s.student_notify_time !== undefined) {
+    s.student_notify_time = /^\d{2}:\d{2}$/.test(s.student_notify_time || '') ? s.student_notify_time : '16:00';
+  }
   return s;
 }
 
@@ -264,6 +286,230 @@ function fetchApplications_(since, until) {
     '&created_at=lte.' + encodeURIComponent(until.toISOString()) +
     '&order=created_at.asc';
   return supabase_('get', query) || [];
+}
+
+/* ========================= แจ้งผลถึงนักศึกษา (อนุมัติทุน / นัดสัมภาษณ์) ========================= */
+/*
+ * ทำงานวันละรอบตามเวลา student_notify_time ที่ตั้งในหน้าเว็บ
+ * อ่าน "สถานะล่าสุด" ตอนถึงเวลา จึงไม่ส่งผลที่อาจารย์กดผิดแล้วแก้ทันก่อนเวลา
+ * ใบที่ส่งแล้วจะบันทึกไว้ในตาราง student_result_emails จึงไม่ส่งซ้ำ
+ * ถ้าเลื่อนวัน/เวลา/สถานที่สัมภาษณ์ ระบบจะส่งอีเมลแจ้งนัดใหม่ให้เอง
+ */
+
+/** ลายเซ็นของผลที่แจ้ง ต้องตรงกับ src/services/studentResultEmailService.ts */
+function resultSignature_(kind, fd) {
+  if (kind === 'approved') return 'approved';
+  return 'interview|' + String(fd.interviewDate || '') + '|' + String(fd.interviewLocation || '').trim();
+}
+
+function resultKindOf_(row) {
+  if (row.status === 'approved') return 'approved';
+  if (row.status === 'interview_scheduled') return 'interview';
+  return null;
+}
+
+function fetchResultCandidates_(since) {
+  const query = 'scholarship_applications' +
+    '?select=id,status,updated_at,form_data,program:scholarship_programs(name),student:students(student_code,first_name,last_name,email)' +
+    '&status=in.(approved,interview_scheduled)' +
+    '&updated_at=gte.' + encodeURIComponent(since.toISOString()) +
+    '&order=updated_at.asc';
+  return supabase_('get', query) || [];
+}
+
+/** คืนค่า { application_id: [signature, ...] } ของใบที่ส่งแล้วหรือกดข้ามไว้ */
+function fetchHandledSignatures_(appIds) {
+  const map = {};
+  for (let i = 0; i < appIds.length; i += 80) {
+    const chunk = appIds.slice(i, i + 80);
+    const rows = supabase_('get', 'student_result_emails?select=application_id,signature,kind,skipped' +
+      '&application_id=in.(' + chunk.join(',') + ')') || [];
+    rows.forEach(r => {
+      (map[r.application_id] = map[r.application_id] || []).push(r);
+    });
+  }
+  return map;
+}
+
+function recordResultEmail_(row, kind, signature, skipped) {
+  const fd = row.form_data || {};
+  supabase_('post', 'student_result_emails?on_conflict=application_id,signature', {
+    application_id: row.id,
+    tracking_id: String(fd.trackingId || ''),
+    kind: kind,
+    signature: signature,
+    skipped: !!skipped
+  }, 'return=minimal,resolution=ignore-duplicates');
+}
+
+function studentInfo_(row) {
+  const fd = row.form_data || {};
+  const st = row.student;
+  return {
+    name: st ? (st.first_name + ' ' + st.last_name) : String(fd.fullName || 'นักศึกษา'),
+    studentId: (st && st.student_code) || String(fd.studentId || ''),
+    email: String((st && st.email) || fd.email || '').trim(),
+    scholarship: cleanScholarshipName_((row.program && row.program.name) || String(fd.scholarshipName || 'ทุนการศึกษา')),
+    trackingId: String(fd.trackingId || '')
+  };
+}
+
+/** แปลง "2026-12-10T13:15" เป็น Date (เวลาไทย) */
+function parseInterviewAt_(value) {
+  const m = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+  if (!m) return null;
+  return Utilities.parseDate(m[1] + '-' + m[2] + '-' + m[3] + ' ' + m[4] + ':' + m[5], TZ, 'yyyy-MM-dd HH:mm');
+}
+
+function thaiInterviewText_(value) {
+  const m = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+  if (!m) return 'ยังไม่ระบุวันเวลา';
+  const days = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'];
+  const wd = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).getUTCDay();
+  return 'วัน' + days[wd] + 'ที่ ' + Number(m[3]) + ' ' + THAI_MONTHS[Number(m[2]) - 1] + ' ' + (Number(m[1]) + 543) +
+    ' เวลา ' + m[4] + ':' + m[5] + ' น.';
+}
+
+function buildStudentEmail_(kind, info, fd, isChange, isPreview) {
+  const prefix = isPreview ? '[ตัวอย่าง] ' : '';
+  const siteUrl = PropertiesService.getScriptProperties().getProperty('SITE_URL') || '';
+  const button = /^https?:\/\//.test(siteUrl)
+    ? '<p style="margin:20px 0"><a href="' + esc_(siteUrl) + '" style="background:#077b38;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:bold">ดูสถานะใน "ใบสมัครของฉัน"</a></p>'
+    : '';
+  const previewNote = isPreview
+    ? '<p style="background:#fffbeb;border:1px solid #fde68a;padding:8px 12px;border-radius:8px">นี่คือตัวอย่างอีเมลที่นักศึกษาจะได้รับ ส่งถึงอาจารย์เท่านั้น</p>'
+    : '';
+  const footer = '<p style="color:#94a3b8;font-size:12px">อีเมลนี้ส่งอัตโนมัติจากระบบทุนการศึกษา ภาควิชาคณิตศาสตร์ มจพ. กรุณาอย่าตอบกลับอีเมลนี้ หากมีข้อสงสัยติดต่อสำนักงานภาควิชา</p>';
+  const tracking = info.trackingId ? '<p style="color:#64748b;font-size:13px">รหัสติดตามใบสมัคร: <strong>' + esc_(info.trackingId) + '</strong></p>' : '';
+
+  let subject;
+  let inner;
+  let text;
+  if (kind === 'approved') {
+    subject = prefix + '[ระบบทุน] ยินดีด้วย คุณได้รับอนุมัติ' + info.scholarship;
+    inner =
+      '<h2 style="color:#077b38;margin-bottom:4px">ยินดีด้วย คุณได้รับอนุมัติทุน</h2>' +
+      '<p>เรียน ' + esc_(info.name) + '</p>' +
+      '<p>ภาควิชาคณิตศาสตร์ขอแจ้งว่าคุณ<strong>ได้รับอนุมัติ' + esc_(info.scholarship) + '</strong></p>' +
+      '<p>กรุณาติดตามประกาศและขั้นตอนการรับทุนจากภาควิชา และตรวจสอบรายละเอียดได้ที่หน้า "ใบสมัครของฉัน"</p>';
+    text = 'เรียน ' + info.name + '\n\nภาควิชาคณิตศาสตร์ขอแจ้งว่าคุณได้รับอนุมัติ' + info.scholarship +
+      '\nกรุณาติดตามประกาศและขั้นตอนการรับทุนจากภาควิชา';
+  } else {
+    const when = thaiInterviewText_(fd.interviewDate);
+    const where = String(fd.interviewLocation || 'ภาควิชาคณิตศาสตร์');
+    const note = String(fd.interviewNote || '').trim();
+    subject = prefix + '[ระบบทุน] ' + (isChange ? 'เปลี่ยนแปลงนัดสัมภาษณ์ ' : 'นัดสัมภาษณ์ ') + info.scholarship;
+    inner =
+      '<h2 style="color:#6d28d9;margin-bottom:4px">' + (isChange ? 'แจ้งเปลี่ยนแปลงนัดสัมภาษณ์' : 'คุณได้รับนัดสัมภาษณ์') + '</h2>' +
+      '<p>เรียน ' + esc_(info.name) + '</p>' +
+      '<p>ใบสมัคร<strong>' + esc_(info.scholarship) + '</strong> ผ่านการพิจารณาเบื้องต้น ' +
+        (isChange ? 'นัดสัมภาษณ์ของคุณ<strong>มีการเปลี่ยนแปลง</strong> โปรดใช้นัดล่าสุดนี้' : 'ขอเชิญเข้ารับการสัมภาษณ์') + '</p>' +
+      '<table style="border-collapse:collapse;font-size:15px;margin:8px 0">' +
+        '<tr><td style="padding:6px 12px 6px 0;color:#64748b">วันเวลา</td><td style="padding:6px 0"><strong>' + esc_(when) + '</strong></td></tr>' +
+        '<tr><td style="padding:6px 12px 6px 0;color:#64748b">สถานที่</td><td style="padding:6px 0"><strong>' + esc_(where) + '</strong></td></tr>' +
+        (note ? '<tr><td style="padding:6px 12px 6px 0;color:#64748b;vertical-align:top">หมายเหตุ</td><td style="padding:6px 0">' + esc_(note) + '</td></tr>' : '') +
+      '</table>' +
+      '<p>กรุณามาถึงก่อนเวลานัด 15 นาที และนำบัตรนักศึกษามาด้วย</p>';
+    text = 'เรียน ' + info.name + '\n\n' + (isChange ? 'แจ้งเปลี่ยนแปลงนัดสัมภาษณ์ ' : 'นัดสัมภาษณ์ ') + info.scholarship +
+      '\nวันเวลา: ' + when + '\nสถานที่: ' + where + (note ? '\nหมายเหตุ: ' + note : '') +
+      '\n\nกรุณามาถึงก่อนเวลานัด 15 นาที และนำบัตรนักศึกษามาด้วย';
+  }
+
+  const html =
+    '<div style="font-family:Tahoma,Arial,sans-serif;max-width:640px;color:#0f172a">' +
+      previewNote + inner + tracking + button + footer +
+    '</div>';
+  if (siteUrl) text += '\n\nตรวจสอบสถานะ: ' + siteUrl;
+  if (info.trackingId) text += '\nรหัสติดตามใบสมัคร: ' + info.trackingId;
+  return { subject: subject, html: html, text: text };
+}
+
+function sendStudentResults_(settings, now, today) {
+  const since = settings.student_notify_since
+    ? new Date(settings.student_notify_since)
+    : new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  const rows = fetchResultCandidates_(since).filter(row => {
+    const kind = resultKindOf_(row);
+    return (kind === 'approved' && settings.student_notify_approved) ||
+      (kind === 'interview' && settings.student_notify_interview);
+  });
+  const handled = rows.length ? fetchHandledSignatures_(rows.map(r => r.id)) : {};
+
+  let sent = 0;
+  let failed = 0;
+  let pastInterview = 0;
+  let quotaLeftover = 0;
+  const noEmail = [];
+
+  rows.forEach(row => {
+    const kind = resultKindOf_(row);
+    const fd = row.form_data || {};
+    const signature = resultSignature_(kind, fd);
+    const done = handled[row.id] || [];
+    if (done.some(d => d.signature === signature)) return;
+
+    if (kind === 'interview') {
+      const at = parseInterviewAt_(fd.interviewDate);
+      if (at && at.getTime() < now.getTime()) { pastInterview++; return; }
+    }
+
+    const info = studentInfo_(row);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(info.email)) { noEmail.push(info.name); return; }
+    if (MailApp.getRemainingDailyQuota() < 1) { quotaLeftover++; return; }
+
+    const isChange = kind === 'interview' && done.some(d => d.kind === 'interview' && !d.skipped);
+    try {
+      const mail = buildStudentEmail_(kind, info, fd, isChange, false);
+      MailApp.sendEmail({ to: info.email, subject: mail.subject, htmlBody: mail.html, body: mail.text, name: SENDER_NAME });
+      recordResultEmail_(row, kind, signature, false);
+      sent++;
+    } catch (err) {
+      failed++;
+      Logger.log('ส่งถึง ' + info.email + ' ไม่สำเร็จ: ' + err.message);
+    }
+  });
+
+  const parts = [];
+  parts.push(sent > 0 ? 'แจ้งผลนักศึกษา ' + sent + ' คน' : 'ไม่มีผลใหม่ที่ต้องแจ้ง');
+  if (noEmail.length) parts.push('ไม่มีอีเมล ' + noEmail.length + ' คน (' + noEmail.slice(0, 5).join(', ') + (noEmail.length > 5 ? ' ...' : '') + ')');
+  if (pastInterview) parts.push('ข้ามนัดที่เลยเวลาแล้ว ' + pastInterview + ' คน');
+  if (quotaLeftover) parts.push('โควตาอีเมลวันนี้หมด ค้างไว้ส่งพรุ่งนี้ ' + quotaLeftover + ' คน');
+  if (failed) parts.push('ส่งไม่สำเร็จ ' + failed + ' คน (จะลองใหม่รอบถัดไป)');
+  const status = parts.join(' · ');
+
+  updateSettings_({
+    student_last_notify_date: today,
+    student_last_notify_at: now.toISOString(),
+    student_last_notify_status: status,
+    last_run_at: now.toISOString()
+  });
+  insertLog_('student', sent > 0, rows.length, sent, status);
+}
+
+/** ปุ่ม "ส่งตัวอย่างถึงอาจารย์" ส่งอีเมลตัวอย่างทั้ง 2 แบบถึงผู้รับสรุปรายวัน */
+function sendStudentPreview_(settings, now) {
+  const recipients = cleanRecipients_(settings.recipients);
+  let status;
+  let sent = false;
+  if (recipients.length === 0) {
+    status = 'ส่งตัวอย่างไม่สำเร็จ: ยังไม่ได้ตั้งอีเมลผู้รับ (ช่องอีเมลผู้รับของสรุปรายวัน)';
+  } else {
+    const info = { name: 'นายตัวอย่าง ทดสอบระบบ', studentId: '6604022630000', email: '', scholarship: 'ทุนช่วยเหลือนักศึกษาขาดแคลนทุนทรัพย์', trackingId: '69021001' };
+    const sampleAt = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
+    const fd = {
+      interviewDate: Utilities.formatDate(sampleAt, TZ, "yyyy-MM-dd") + 'T13:00',
+      interviewLocation: 'ห้องประชุมภาควิชาคณิตศาสตร์',
+      interviewNote: 'กรุณานำเอกสารตัวจริงมาด้วย'
+    };
+    ['approved', 'interview'].forEach(kind => {
+      const mail = buildStudentEmail_(kind, info, fd, false, true);
+      MailApp.sendEmail({ to: recipients.join(','), subject: mail.subject, htmlBody: mail.html, body: mail.text, name: SENDER_NAME });
+    });
+    sent = true;
+    status = 'ส่งตัวอย่างอีเมลแจ้งผลถึงอาจารย์ ' + recipients.length + ' คนแล้ว';
+  }
+  updateSettings_({ student_preview_requested_at: null, student_last_notify_status: status, last_run_at: now.toISOString() });
+  insertLog_('student_test', sent, 0, sent ? recipients.length : 0, status);
 }
 
 /* ========================= ตัวช่วย ========================= */

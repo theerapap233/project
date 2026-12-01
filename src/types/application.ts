@@ -1,5 +1,6 @@
 export type ApplicationStatus = 
   | 'submitted'
+  | 'interview'
   | 'approved'
   | 'rejected';
 
@@ -18,6 +19,10 @@ export interface Application {
   submissionDate: string;
   status: ApplicationStatus;
   interviewDate: string;
+  /** สถานที่สัมภาษณ์ (เมื่อสถานะเป็น interview) */
+  interviewLocation?: string;
+  /** หมายเหตุถึงนักศึกษา เช่น เอกสารที่ต้องนำมา หรือลิงก์ประชุมออนไลน์ */
+  interviewNote?: string;
   score: number | null;
   committeeNotes: string;
   documents: string[];

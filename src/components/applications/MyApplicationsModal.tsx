@@ -4,6 +4,8 @@ import { useMyApplications } from '../../hooks/useMyApplications';
 import { Application } from '../../types/application';
 import { formatThaiDate } from '../../utils/dateFormatter';
 import { STATUS_META } from '../../utils/applicationStatus';
+import { formatInterviewDateTime } from '../../utils/interview';
+import { getApplicationRoundLabel } from '../../utils/scholarshipRound';
 
 /* ------------------------------------------------------------------ */
 /* Helpers                                                             */
@@ -12,6 +14,7 @@ import { STATUS_META } from '../../utils/applicationStatus';
 const GREEN = 'var(--math-green, #077b38)';
 const AMBER = '#d97706';
 const RED = '#dc2626';
+const PURPLE = '#7c3aed';
 const GREY = '#cbd5e1';
 
 /** interviewDate อาจเป็นวันที่จริง (YYYY-MM-DD / YYYY-MM-DDTHH:mm) หรือข้อความ placeholder */
@@ -33,7 +36,8 @@ interface Step {
 
 const buildSteps = (app: Application): Step[] => {
   const interview = parseInterviewDate(app.interviewDate);
-  const isDecided = app.status !== 'submitted';
+  const isDecided = app.status === 'approved' || app.status === 'rejected';
+  const isInterview = app.status === 'interview';
 
   return [
     {
@@ -43,13 +47,13 @@ const buildSteps = (app: Application): Step[] => {
     },
     {
       title: 'ตรวจสอบคุณสมบัติ',
-      detail: isDecided || interview ? 'เรียบร้อย' : 'กำลังดำเนินการ',
-      state: isDecided || interview ? 'done' : 'current'
+      detail: isDecided || isInterview ? 'เรียบร้อย' : 'กำลังดำเนินการ',
+      state: isDecided || isInterview ? 'done' : 'current'
     },
     {
       title: 'สัมภาษณ์',
-      detail: interview || (isDecided ? 'เรียบร้อย' : 'รอประกาศ'),
-      state: isDecided ? 'done' : interview ? 'current' : 'upcoming'
+      detail: isInterview ? (interview || 'ได้รับนัดแล้ว') : (isDecided ? 'เรียบร้อย' : 'รอประกาศ'),
+      state: isDecided ? 'done' : isInterview ? 'current' : 'upcoming'
     },
     {
       title: 'ประกาศผล',
@@ -63,20 +67,20 @@ const buildSteps = (app: Application): Step[] => {
   ];
 };
 
-const stepColor = (state: StepState) =>
-  state === 'done' ? GREEN : state === 'current' ? AMBER : state === 'failed' ? RED : GREY;
+const stepColor = (state: StepState, isInterview = false) =>
+  state === 'done' ? GREEN : state === 'current' ? (isInterview ? PURPLE : AMBER) : state === 'failed' ? RED : GREY;
 
 /* ------------------------------------------------------------------ */
 /* Timeline                                                            */
 /* ------------------------------------------------------------------ */
 
-const StatusTimeline: React.FC<{ steps: Step[] }> = ({ steps }) => (
+const StatusTimeline: React.FC<{ steps: Step[]; isInterview?: boolean }> = ({ steps, isInterview = false }) => (
   <ol
     aria-label="ขั้นตอนการพิจารณาใบสมัคร"
     style={{ display: 'flex', listStyle: 'none', margin: '18px 0 6px', padding: 0 }}
   >
     {steps.map((step, index) => {
-      const color = stepColor(step.state);
+      const color = stepColor(step.state, isInterview);
       const reached = step.state !== 'upcoming';
       return (
         <li
@@ -135,7 +139,7 @@ const StatusTimeline: React.FC<{ steps: Step[] }> = ({ steps }) => (
           <div
             style={{
               fontSize: '0.72rem',
-              color: step.state === 'current' ? AMBER : step.state === 'failed' ? RED : 'var(--text-muted, #64748b)',
+              color: step.state === 'current' ? (isInterview ? PURPLE : AMBER) : step.state === 'failed' ? RED : 'var(--text-muted, #64748b)',
               marginTop: 2,
               lineHeight: 1.3,
               padding: '0 2px'
@@ -161,14 +165,19 @@ const NextStepNote: React.FC<{ app: Application; onGoDownloads: () => void }> = 
   let tone = { bg: '#f8fafc', border: '#e2e8f0' };
   let action: React.ReactNode = null;
 
-  if (app.status === 'submitted' && interview) {
+  if (app.status === 'interview') {
+    const when = formatInterviewDateTime(app.interviewDate) || interview;
     icon = '📅';
     text = (
       <>
-        นัดสัมภาษณ์ <strong>{interview}</strong> กรุณาเตรียมเอกสารตัวจริงและมาก่อนเวลา 15 นาที
+        <div style={{ fontWeight: 700, color: '#5b21b6', marginBottom: 4 }}>คุณได้รับนัดสัมภาษณ์</div>
+        <div><strong>วันเวลา:</strong> {when || 'เจ้าหน้าที่จะแจ้งวันเวลาภายหลัง'}</div>
+        {app.interviewLocation && <div><strong>สถานที่:</strong> {app.interviewLocation}</div>}
+        {app.interviewNote && <div style={{ marginTop: 4, whiteSpace: 'pre-line' }}><strong>หมายเหตุ:</strong> {app.interviewNote}</div>}
+        <div style={{ marginTop: 6, fontSize: '0.8rem', color: 'var(--text-muted, #64748b)' }}>กรุณามาก่อนเวลานัด 15 นาที</div>
       </>
     );
-    tone = { bg: '#fffbeb', border: '#fde68a' };
+    tone = { bg: '#f5f3ff', border: '#ddd6fe' };
   } else if (app.status === 'approved') {
     icon = '🎉';
     text = 'ยินดีด้วย! คุณได้รับอนุมัติทุนนี้แล้ว ขั้นตอนถัดไปคือดาวน์โหลดและส่งสัญญารับทุนให้ภาควิชา';
@@ -230,6 +239,7 @@ const ApplicationStatusCard: React.FC<{ app: Application; onGoDownloads: () => v
             <span style={{ fontFamily: 'var(--font-mono, monospace)', fontWeight: 600, color: 'var(--text-main, #0f172a)' }}>
               {app.trackingId}
             </span>
+            {' · '}รอบ {getApplicationRoundLabel(app)}
           </div>
         </div>
         <span
@@ -248,7 +258,7 @@ const ApplicationStatusCard: React.FC<{ app: Application; onGoDownloads: () => v
         </span>
       </div>
 
-      <StatusTimeline steps={buildSteps(app)} />
+      <StatusTimeline steps={buildSteps(app)} isInterview={app.status === 'interview'} />
       <NextStepNote app={app} onGoDownloads={onGoDownloads} />
     </article>
   );
@@ -281,6 +291,7 @@ export const MyApplicationsModal: React.FC = () => {
   const summary = [
     { label: 'ทั้งหมด', value: counts.total, color: 'var(--text-main, #0f172a)' },
     { label: 'รอพิจารณา', value: counts.submitted, color: STATUS_META.submitted.color },
+    { label: 'รอสัมภาษณ์', value: counts.interview, color: STATUS_META.interview.color },
     { label: 'อนุมัติแล้ว', value: counts.approved, color: STATUS_META.approved.color },
     { label: 'ไม่ผ่าน', value: counts.rejected, color: STATUS_META.rejected.color }
   ];
@@ -322,7 +333,7 @@ export const MyApplicationsModal: React.FC = () => {
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+                  gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
                   gap: 8,
                   marginBottom: 18
                 }}

@@ -3,6 +3,7 @@ import { Application } from '../../types/application';
 import { formatThaiDate } from '../../utils/dateFormatter';
 import { STATUS_META } from '../../utils/applicationStatus';
 import { normalizeStudentId } from '../../hooks/useMyApplications';
+import { getApplicationRoundLabel } from '../../utils/scholarshipRound';
 
 interface StudentHistoryModalProps {
   studentId: string | null;
@@ -49,7 +50,7 @@ export const StudentHistoryModal: React.FC<StudentHistoryModalProps> = ({
   const counts = {
     total: history.length,
     approved: history.filter(a => a.status === 'approved').length,
-    submitted: history.filter(a => a.status === 'submitted').length,
+    submitted: history.filter(a => a.status === 'submitted' || a.status === 'interview').length,
     rejected: history.filter(a => a.status === 'rejected').length
   };
 
@@ -161,6 +162,7 @@ export const StudentHistoryModal: React.FC<StudentHistoryModalProps> = ({
                           {app.scholarshipName}
                         </div>
                         <div style={{ fontSize: '0.76rem', color: 'var(--text-muted, #64748b)', marginTop: 3, display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                          <span style={{ fontWeight: 600, color: 'var(--navy-700, #334155)' }}>รอบ {getApplicationRoundLabel(app)}</span>
                           <span>ยื่น {formatThaiDate(app.submissionDate)}</span>
                           <span>GPAX ตอนสมัคร {app.gpax.toFixed(2)}</span>
                           {app.score !== null && app.score !== undefined && <span>คะแนน {app.score}</span>}

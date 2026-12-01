@@ -16,7 +16,7 @@ export interface EmailDigestSettings {
 export interface EmailDigestLog {
   id: number;
   ranAt: string;
-  kind: 'daily' | 'test';
+  kind: 'daily' | 'test' | 'student' | 'student_test';
   sent: boolean;
   applicationCount: number;
   recipientCount: number;
@@ -47,7 +47,7 @@ interface DbSettings {
 interface DbLog {
   id: number;
   ran_at: string;
-  kind: 'daily' | 'test';
+  kind: 'daily' | 'test' | 'student' | 'student_test';
   sent: boolean;
   application_count: number;
   recipient_count: number;

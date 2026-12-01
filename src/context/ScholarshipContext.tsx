@@ -110,10 +110,12 @@ interface ScholarshipContextType {
     status: ApplicationStatus, 
     score: number | null, 
     interviewDate: string, 
-    notes: string
+    notes: string,
+    interviewDetails?: { location: string; note: string }
   ) => void;
   updateApplicationDetails: (application: Application) => void;
   bulkUpdateApplicationStatus: (trackingIds: string[], status: ApplicationStatus) => void;
+  bulkScheduleInterview: (trackingIds: string[], interviewDate: string, details: { location: string; note: string }) => void;
   deleteApplication: (trackingId: string) => void;
   quickApprove: (trackingId: string) => void;
   createNewScholarship: (
@@ -1372,7 +1374,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
     if (isSupabaseConfigured()) {
       const saved = await scholarshipService.updateScholarship(id, data);
       if (!saved) {
-        showToast('บันทึกข้อมูลทุนลง Supabase ไม่สำเร็จ กรุณาตรวจสอบการเชื่อมต่อและ migration ของฐานข้อมูล', 'error');
+        showToast('บันทึกข้อมูลทุนลงฐานข้อมูลไม่สำเร็จ นักศึกษาจะยังเห็นข้อมูลเดิม ถ้ายังไม่เคยรัน ให้รัน supabase/scholarship_programs_write_policy.sql ใน Supabase', 'error');
         return false;
       }
     }
@@ -1643,7 +1645,8 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
     status: ApplicationStatus, 
     score: number | null, 
     interviewDate: string, 
-    notes: string
+    notes: string,
+    interviewDetails?: { location: string; note: string }
   ) => {
     // อัปเดต Local State
     setApplications(prev => prev.map(app => {
@@ -1653,6 +1656,15 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
           status,
           score,
           interviewDate: interviewDate || app.interviewDate,
+          ...(interviewDetails
+            ? {
+                interviewLocation: interviewDetails.location,
+                interviewNote: interviewDetails.note,
+                formData: app.formData
+                  ? { ...app.formData, interviewDate: interviewDate || app.interviewDate, interviewLocation: interviewDetails.location, interviewNote: interviewDetails.note } as typeof app.formData
+                  : app.formData
+              }
+            : {}),
           committeeNotes: notes
         };
       }
@@ -1664,7 +1676,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
     // บันทึกไปยัง Supabase
     if (isSupabaseConfigured()) {
-      applicationService.updateApplicationReview(trackingId, status, score, interviewDate, notes).then(ok => {
+      applicationService.updateApplicationReview(trackingId, status, score, interviewDate, notes, interviewDetails).then(ok => {
         if (ok) {
           showToast(`บันทึกผลการพิจารณาสำหรับ ${trackingId} ลงฐานข้อมูล Supabase แล้ว`, 'success');
         } else {
@@ -1680,7 +1692,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const bulkUpdateApplicationStatus = (trackingIds: string[], status: ApplicationStatus) => {
     const ids = new Set(trackingIds);
     const targets = applications.filter(a => ids.has(a.trackingId) && a.status !== status);
-    const label = status === 'approved' ? 'อนุมัติทุน' : status === 'rejected' ? 'ไม่ผ่านการพิจารณา' : 'รอตรวจสอบ';
+    const label = status === 'approved' ? 'อนุมัติทุน' : status === 'rejected' ? 'ไม่ผ่านการพิจารณา' : status === 'interview' ? 'รอสัมภาษณ์' : 'รอตรวจสอบ';
 
     if (targets.length === 0) {
       showToast(`ใบสมัครที่เลือกเป็น "${label}" อยู่แล้ว`, 'info');
@@ -1704,6 +1716,48 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
       });
     } else {
       showToast(`บันทึกผล "${label}" ให้ ${targets.length} ใบสมัครแล้ว`, 'success');
+    }
+  };
+
+  // นัดสัมภาษณ์หลายใบสมัครพร้อมกัน ใช้วัน เวลา สถานที่เดียวกันทุกใบ แจ้งผลครั้งเดียว
+  const bulkScheduleInterview = (
+    trackingIds: string[],
+    interviewDate: string,
+    details: { location: string; note: string }
+  ) => {
+    const ids = new Set(trackingIds);
+    const targets = applications.filter(a => ids.has(a.trackingId));
+    if (targets.length === 0) return;
+
+    setApplications(prev => prev.map(app => {
+      if (!ids.has(app.trackingId)) return app;
+      return {
+        ...app,
+        status: 'interview' as ApplicationStatus,
+        interviewDate,
+        interviewLocation: details.location,
+        interviewNote: details.note,
+        formData: app.formData
+          ? { ...app.formData, interviewDate, interviewLocation: details.location, interviewNote: details.note } as typeof app.formData
+          : app.formData
+      };
+    }));
+
+    if (isSupabaseConfigured()) {
+      Promise.all(
+        targets.map(app =>
+          applicationService.updateApplicationReview(app.trackingId, 'interview', app.score, interviewDate, app.committeeNotes || '', details)
+        )
+      ).then(results => {
+        const failed = results.filter(ok => !ok).length;
+        if (failed === 0) {
+          showToast(`นัดสัมภาษณ์ ${targets.length} คน บันทึกลงฐานข้อมูลแล้ว`, 'success');
+        } else {
+          showToast(`นัดสำเร็จ ${targets.length - failed} คน ไม่สำเร็จ ${failed} คน กรุณาลองใหม่`, 'warning');
+        }
+      });
+    } else {
+      showToast(`นัดสัมภาษณ์ ${targets.length} คนเรียบร้อยแล้ว`, 'success');
     }
   };
 
@@ -1965,6 +2019,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
         updateApplicationReview,
         updateApplicationDetails,
         bulkUpdateApplicationStatus,
+        bulkScheduleInterview,
         deleteApplication,
         quickApprove,
         createNewScholarship,

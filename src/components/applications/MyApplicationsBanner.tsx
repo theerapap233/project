@@ -12,6 +12,7 @@ export const MyApplicationsBanner: React.FC = () => {
 
   const parts = [
     counts.submitted > 0 && { text: `รอพิจารณา ${counts.submitted}`, color: STATUS_META.submitted.color },
+    counts.interview > 0 && { text: `รอสัมภาษณ์ ${counts.interview}`, color: STATUS_META.interview.color },
     counts.approved > 0 && { text: `อนุมัติแล้ว ${counts.approved}`, color: STATUS_META.approved.color },
     counts.rejected > 0 && { text: `ไม่ผ่าน ${counts.rejected}`, color: STATUS_META.rejected.color }
   ].filter(Boolean) as { text: string; color: string }[];

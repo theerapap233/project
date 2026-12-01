@@ -348,7 +348,15 @@ export const EmailDigestSettingsPanel: React.FC = () => {
                 {logs.map(log => (
                   <tr key={log.id} style={{ borderTop: '1px solid var(--border-light, #e2e8f0)' }}>
                     <td style={{ padding: '8px', whiteSpace: 'nowrap' }}>{thaiDateTime(log.ranAt)}</td>
-                    <td style={{ padding: '8px', whiteSpace: 'nowrap' }}>{log.kind === 'test' ? 'ทดสอบ' : 'ประจำวัน'}</td>
+                    <td style={{ padding: '8px', whiteSpace: 'nowrap' }}>
+                      {log.kind === 'test'
+                        ? 'ทดสอบสรุป'
+                        : log.kind === 'student'
+                          ? 'แจ้งผลนักศึกษา'
+                          : log.kind === 'student_test'
+                            ? 'ตัวอย่างแจ้งผล'
+                            : 'สรุปประจำวัน'}
+                    </td>
                     <td style={{ padding: '8px', color: log.sent ? '#047857' : 'var(--navy-700, #334155)' }}>
                       {log.sent ? '✓ ' : ''}{log.message}
                     </td>

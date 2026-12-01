@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ApplicationStatus } from '../../types/application';
 
-export type Decision = 'submitted' | 'approved' | 'rejected';
+export type Decision = 'submitted' | 'interview' | 'approved' | 'rejected';
 
 interface DecisionPickerProps {
   status: ApplicationStatus;
@@ -12,6 +12,7 @@ interface DecisionPickerProps {
 
 const OPTIONS: { value: Decision; label: string; icon: string; color: string; bg: string; border: string }[] = [
   { value: 'submitted', label: 'รอพิจารณา', icon: '⏳', color: '#b45309', bg: '#fffbeb', border: '#fde68a' },
+  { value: 'interview', label: 'รอสัมภาษณ์', icon: '📅', color: '#6d28d9', bg: '#f5f3ff', border: '#ddd6fe' },
   { value: 'approved', label: 'อนุมัติทุน', icon: '✓', color: '#047857', bg: '#ecfdf5', border: '#a7f3d0' },
   { value: 'rejected', label: 'ไม่ผ่าน', icon: '✕', color: '#b91c1c', bg: '#fef2f2', border: '#fecaca' }
 ];
@@ -34,7 +35,7 @@ export const DecisionPicker: React.FC<DecisionPickerProps> = ({ status, onChange
     const rect = buttonRef.current?.getBoundingClientRect();
     if (!rect) return;
     const left = Math.max(8, Math.min(rect.right - MENU_WIDTH, window.innerWidth - MENU_WIDTH - 8));
-    const menuHeight = 146;
+    const menuHeight = 188;
     const below = rect.bottom + 6;
     const top = below + menuHeight > window.innerHeight ? rect.top - menuHeight - 6 : below;
     setPos({ top, left });
@@ -75,7 +76,8 @@ export const DecisionPicker: React.FC<DecisionPickerProps> = ({ status, onChange
 
   const choose = (value: Decision) => {
     setOpen(false);
-    if (value !== status) onChange(value);
+    // "รอสัมภาษณ์" กดซ้ำได้ เพื่อแก้วัน เวลา หรือสถานที่นัด
+    if (value !== status || value === 'interview') onChange(value);
   };
 
   const buttonStyle: React.CSSProperties = current

@@ -24,15 +24,21 @@ import {
   Mail,
   MessageSquare,
   Sparkles,
-  Upload
+  Upload,
+  RefreshCw
 } from 'lucide-react';
 import { useScholarship } from '../../context/ScholarshipContext';
 import { scholarshipService } from '../../services/scholarshipService';
 import { scholarshipAiService } from '../../services/scholarshipAiService';
 import { DecisionPicker, type Decision } from './DecisionPicker';
+import { InterviewScheduleModal } from './InterviewScheduleModal';
+import { NewRoundModal, type NewRoundDetails } from './NewRoundModal';
+import { formatRoundKey, getApplicationRoundKey, getScholarshipRoundLabel } from '../../utils/scholarshipRound';
+import { formatInterviewDateTime, type InterviewDetails } from '../../utils/interview';
 import { StudentHistoryModal } from './StudentHistoryModal';
 import { StudentsOverview } from './StudentsOverview';
 import { EmailDigestSettingsPanel } from './EmailDigestSettingsPanel';
+import { StudentResultEmailPanel } from './StudentResultEmailPanel';
 import { ActivityListEditor, cleanActivityList } from '../wizard/ActivityListEditor';
 import { normalizeStudentId } from '../../hooks/useMyApplications';
 import { Application, ApplicationStatus, ApplicationFormData } from '../../types/application';
@@ -92,6 +98,7 @@ export const AdminSection: React.FC = () => {
     updateApplicationDetails,
     updateApplicationReview,
     bulkUpdateApplicationStatus,
+    bulkScheduleInterview,
     deleteApplication,
     showToast
   } = useScholarship();
@@ -110,6 +117,7 @@ export const AdminSection: React.FC = () => {
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [filterType, setFilterType] = useState<string>('all');
   const [filterStudentYear, setFilterStudentYear] = useState<string>('all');
+  const [filterRound, setFilterRound] = useState<string>('all');
   const [filterScope, setFilterScope] = useState<'all' | 'internal' | 'external'>('all');
   const [selectedApp, setSelectedApp] = useState<Application | null>(null);
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
@@ -275,6 +283,22 @@ export const AdminSection: React.FC = () => {
     return applications.filter(a => checkAppMatchesScope(a, 'external')).length;
   }, [applications]);
 
+  // รอบ (ปี/เทอม) ที่มีใบสมัคร เรียงล่าสุดก่อน
+  const roundCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    applications.forEach(app => {
+      const key = getApplicationRoundKey(app);
+      counts.set(key, (counts.get(key) || 0) + 1);
+    });
+    return [...counts.entries()].sort(([a], [b]) => (a === 'legacy' ? 1 : b === 'legacy' ? -1 : b.localeCompare(a)));
+  }, [applications]);
+
+  // ใบสมัครในรอบที่เลือก (ใช้นับตัวเลขบนปุ่มสถานะ)
+  const roundScopedApps = useMemo(
+    () => (filterRound === 'all' ? applications : applications.filter(app => getApplicationRoundKey(app) === filterRound)),
+    [applications, filterRound]
+  );
+
   const studentYearCounts = useMemo(() => {
     const counts = new Map<string, number>();
     applications.forEach(app => {
@@ -323,8 +347,9 @@ export const AdminSection: React.FC = () => {
     const matchesScope = checkAppMatchesScope(app, filterScope);
     const matchesType = checkAppMatchesType(app, filterType);
     const matchesStudentYear = filterStudentYear === 'all' || app.year === filterStudentYear;
+    const matchesRound = filterRound === 'all' || getApplicationRoundKey(app) === filterRound;
 
-    return matchesSearch && matchesStatus && matchesScope && matchesType && matchesStudentYear;
+    return matchesSearch && matchesStatus && matchesScope && matchesType && matchesStudentYear && matchesRound;
   });
   const pendingApps = matchingApps.filter(app => app.status === 'submitted');
   pendingApps.sort((first, second) => compareApplicationRecommendations(
@@ -333,9 +358,13 @@ export const AdminSection: React.FC = () => {
     first,
     second
   ));
+  const interviewApps = matchingApps
+    .filter(app => app.status === 'interview')
+    .sort((first, second) => (first.interviewDate || '').localeCompare(second.interviewDate || ''));
   const filteredApps = [
     ...pendingApps,
-    ...matchingApps.filter(app => app.status !== 'submitted')
+    ...interviewApps,
+    ...matchingApps.filter(app => app.status !== 'submitted' && app.status !== 'interview')
   ];
 
   // Multi-select state
@@ -413,7 +442,7 @@ export const AdminSection: React.FC = () => {
   const handleBulkDecision = (decision: Decision) => {
     const targets = selectedAppsList;
     if (targets.length === 0) return;
-    const label = decision === 'approved' ? 'ผ่าน (อนุมัติทุน)' : decision === 'rejected' ? 'ไม่ผ่าน' : 'รอพิจารณา';
+    const label = decision === 'approved' ? 'ผ่าน (อนุมัติทุน)' : decision === 'rejected' ? 'ไม่ผ่าน' : decision === 'interview' ? 'รอสัมภาษณ์' : 'รอพิจารณา';
     if (!window.confirm(`ยืนยันตั้งผลพิจารณา "${label}" ให้ใบสมัครที่เลือกทั้งหมด ${targets.length} ใบ ใช่หรือไม่?`)) return;
     bulkUpdateApplicationStatus(targets.map(app => app.trackingId), decision);
     handleClearSelection();
@@ -726,7 +755,62 @@ export const AdminSection: React.FC = () => {
   };
 
   // เปลี่ยนผลพิจารณาจากเมนูในตาราง (อนุมัติ <-> ไม่ผ่าน) โดยเก็บคะแนน/วันสัมภาษณ์/บันทึกเดิมไว้
+  // นัดสัมภาษณ์: เปิดหน้าต่างกรอกวัน เวลา สถานที่
+  const [interviewModalApps, setInterviewModalApps] = useState<Application[]>([]);
+  const setInterviewApp = (app: Application | null) => setInterviewModalApps(app ? [app] : []);
+  const handleSaveInterview = (apps: Application[], details: InterviewDetails) => {
+    const when = `${details.date}T${details.time}`;
+    const extra = { location: details.location, note: details.note };
+    if (apps.length === 1) {
+      const app = apps[0];
+      updateApplicationReview(app.trackingId, 'interview', app.score ?? null, when, app.committeeNotes || '', extra);
+    } else if (apps.length > 1) {
+      bulkScheduleInterview(apps.map(app => app.trackingId), when, extra);
+      handleClearSelection();
+    }
+    setInterviewModalApps([]);
+  };
+
+  // แสดงวัน เวลา สถานที่นัดบนการ์ด/ตาราง กดเพื่อแก้ไขนัด
+  const renderInterviewInfo = (app: Application, compact = false) => {
+    if (app.status !== 'interview') return null;
+    const when = formatInterviewDateTime(app.interviewDate, false);
+    return (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          setInterviewApp(app);
+        }}
+        title="แก้ไขนัดสัมภาษณ์"
+        style={{
+          display: 'block',
+          width: compact ? 'auto' : '100%',
+          marginTop: compact ? 6 : 0,
+          padding: '6px 10px',
+          borderRadius: 8,
+          border: '1px solid #ddd6fe',
+          background: '#f5f3ff',
+          color: '#5b21b6',
+          fontSize: '0.76rem',
+          fontWeight: 600,
+          fontFamily: 'inherit',
+          textAlign: 'left',
+          lineHeight: 1.45,
+          cursor: 'pointer'
+        }}
+      >
+        📅 {when || 'ยังไม่ได้ระบุวันเวลา'}
+        {app.interviewLocation ? <span style={{ display: 'block', fontWeight: 500 }}>📍 {app.interviewLocation}</span> : null}
+      </button>
+    );
+  };
+
   const handleSetDecision = (app: Application, decision: Decision) => {
+    if (decision === 'interview') {
+      setInterviewApp(app);
+      return;
+    }
     if (app.status === decision) return;
     updateApplicationReview(
       app.trackingId,
@@ -905,7 +989,12 @@ export const AdminSection: React.FC = () => {
   };
 
   const handleDeleteSch = (id: string, title: string) => {
-    if (window.confirm(`ยืนยันการลบประกาศทุน "${title}" ใช่หรือไม่?`)) {
+    // ลบทุนแล้วใบสมัครของทุนนั้นในฐานข้อมูลจะถูกลบตามไปด้วย (ON DELETE CASCADE)
+    const linkedApps = applications.filter(app => checkAppMatchesType(app, id)).length;
+    const warning = linkedApps > 0
+      ? `\n\n⚠ ใบสมัครของทุนนี้ทุกรอบ ${linkedApps} ใบจะถูกลบไปด้วยและกู้คืนไม่ได้\nถ้าต้องการเปิดรับเทอมใหม่ ให้กด "เปิดรอบใหม่" แทนการลบ`
+      : '';
+    if (window.confirm(`ยืนยันการลบประกาศทุน "${title}" ใช่หรือไม่?${warning}`)) {
       deleteScholarship(id);
       setSelectedScholarshipIds(prev => prev.filter(selectedId => selectedId !== id));
     }
@@ -915,6 +1004,27 @@ export const AdminSection: React.FC = () => {
     setSelectedScholarshipIds(prev =>
       prev.includes(id) ? prev.filter(selectedId => selectedId !== id) : [...prev, id]
     );
+  };
+
+  // เปิดรับสมัครทุนเดิมในรอบ (เทอม) ใหม่ ใบสมัครรอบก่อนยังอยู่ครบ
+  const [newRoundSch, setNewRoundSch] = useState<Scholarship | null>(null);
+  const newRoundApps = useMemo(
+    () => (newRoundSch ? applications.filter(app => checkAppMatchesType(app, newRoundSch.id)) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [applications, newRoundSch]
+  );
+  const handleSaveNewRound = async (sch: Scholarship, details: NewRoundDetails) => {
+    const saved = await updateScholarship(sch.id, {
+      academicYear: details.academicYear,
+      term: details.term,
+      startDate: details.startDate,
+      deadline: details.deadline,
+      totalSlots: details.totalSlots,
+      remainingSlots: details.totalSlots,
+      status: 'open'
+    });
+    if (saved) setNewRoundSch(null);
+    return saved;
   };
 
   const handleToggleScholarshipStatus = async (sch: Scholarship) => {
@@ -1166,6 +1276,27 @@ export const AdminSection: React.FC = () => {
           >
             <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#2563eb' }} />
             รอตรวจสอบ
+          </span>
+        );
+      case 'interview':
+        return (
+          <span
+            className="status-badge"
+            style={{
+              background: '#f5f3ff',
+              color: '#6d28d9',
+              border: '1px solid #ddd6fe',
+              fontWeight: 600,
+              padding: '4px 12px',
+              borderRadius: '20px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              boxShadow: '0 1px 3px rgba(109, 40, 217, 0.08)'
+            }}
+          >
+            <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#7c3aed' }} />
+            รอสัมภาษณ์
           </span>
         );
       case 'approved':
@@ -1713,14 +1844,45 @@ export const AdminSection: React.FC = () => {
                 </select>
               </div>
 
+              {/* Combobox: รอบ (ปีการศึกษา/เทอม) */}
+              <div className="application-filter-round" style={{ position: 'relative', minWidth: 160, maxWidth: 200 }}>
+                <select
+                  value={filterRound}
+                  onChange={(e) => setFilterRound(e.target.value)}
+                  className="form-input-light"
+                  aria-label="กรองตามรอบ (ปีการศึกษา/เทอม)"
+                  style={{
+                    height: '42px',
+                    borderRadius: '8px',
+                    fontSize: '0.86rem',
+                    fontWeight: filterRound !== 'all' ? 600 : 500,
+                    color: filterRound !== 'all' ? 'var(--math-green, #077b38)' : 'var(--navy-800, #1e293b)',
+                    background: filterRound !== 'all' ? '#ecfdf5' : 'var(--surface-ground, #f8fafc)',
+                    borderColor: filterRound !== 'all' ? '#a7f3d0' : 'var(--border-light, #e2e8f0)',
+                    paddingLeft: 12,
+                    paddingRight: 28,
+                    cursor: 'pointer',
+                    width: '100%',
+                    boxSizing: 'border-box',
+                    outline: 'none'
+                  }}
+                >
+                  <option value="all">รอบ: ทุกรอบ</option>
+                  {roundCounts.map(([key, count]) => (
+                    <option key={key} value={key}>รอบ {formatRoundKey(key)} ({count})</option>
+                  ))}
+                </select>
+              </div>
+
               {/* Reset filter button if any active */}
-              {(filterType !== 'all' || filterScope !== 'all' || filterStudentYear !== 'all') && (
+              {(filterType !== 'all' || filterScope !== 'all' || filterStudentYear !== 'all' || filterRound !== 'all') && (
                 <button
                   type="button"
                   onClick={() => {
                     setFilterType('all');
                     setFilterScope('all');
                     setFilterStudentYear('all');
+                    setFilterRound('all');
                   }}
                   style={{
                     height: '42px',
@@ -1764,7 +1926,7 @@ export const AdminSection: React.FC = () => {
                   { 
                     value: 'all', 
                     label: 'ทั้งหมด', 
-                    count: applications.length,
+                    count: roundScopedApps.length,
                     activeBg: '#2563eb',
                     activeBorder: '#2563eb',
                     activeColor: '#ffffff',
@@ -1780,7 +1942,7 @@ export const AdminSection: React.FC = () => {
                   { 
                     value: 'submitted',
                     label: 'รอตรวจ',
-                    count: applications.filter(a => a.status === 'submitted').length,
+                    count: roundScopedApps.filter(a => a.status === 'submitted').length,
                     activeBg: '#d97706',
                     activeBorder: '#d97706',
                     activeColor: '#ffffff',
@@ -1794,9 +1956,25 @@ export const AdminSection: React.FC = () => {
                     shadow: '0 2px 8px rgba(217, 119, 6, 0.35)'
                   },
                   {
+                    value: 'interview',
+                    label: 'รอสัมภาษณ์',
+                    count: roundScopedApps.filter(a => a.status === 'interview').length,
+                    activeBg: '#7c3aed',
+                    activeBorder: '#7c3aed',
+                    activeColor: '#ffffff',
+                    inactiveBg: '#f5f3ff',
+                    inactiveBorder: '#ddd6fe',
+                    inactiveColor: '#6d28d9',
+                    badgeBg: '#ede9fe',
+                    badgeText: '#5b21b6',
+                    activeBadgeBg: 'rgba(255,255,255,0.28)',
+                    activeBadgeText: '#ffffff',
+                    shadow: '0 2px 8px rgba(124, 58, 237, 0.35)'
+                  },
+                  {
                     value: 'approved', 
                     label: 'อนุมัติ',
-                    count: applications.filter(a => a.status === 'approved').length,
+                    count: roundScopedApps.filter(a => a.status === 'approved').length,
                     activeBg: '#059669',
                     activeBorder: '#059669',
                     activeColor: '#ffffff',
@@ -1812,7 +1990,7 @@ export const AdminSection: React.FC = () => {
                   { 
                     value: 'rejected', 
                     label: 'ไม่ผ่าน',
-                    count: applications.filter(a => a.status === 'rejected').length,
+                    count: roundScopedApps.filter(a => a.status === 'rejected').length,
                     activeBg: '#dc2626',
                     activeBorder: '#dc2626',
                     activeColor: '#ffffff',
@@ -2008,6 +2186,29 @@ export const AdminSection: React.FC = () => {
 
                   <button
                     type="button"
+                    onClick={() => {
+                      if (selectedAppsList.length > 0) setInterviewModalApps(selectedAppsList);
+                    }}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      padding: '8px 14px',
+                      borderRadius: '7px',
+                      background: '#f5f3ff',
+                      color: '#6d28d9',
+                      border: '1px solid #ddd6fe',
+                      fontWeight: 700,
+                      fontSize: '0.84rem',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <span aria-hidden="true">📅</span>
+                    <span>นัดสัมภาษณ์ที่เลือก ({selectedAppIds.size})</span>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => handleBulkDecision('rejected')}
                     style={{
                       display: 'inline-flex',
@@ -2158,10 +2359,12 @@ export const AdminSection: React.FC = () => {
                           <div style={{ display: 'flex', gap: 14, fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 'auto' }}>
                             <span>GPAX <strong style={{ color: 'var(--navy-900)', fontSize: '0.86rem' }}>{app.gpax.toFixed(2)}</strong></span>
                             <span>ยื่น {formatThaiDate(app.submissionDate)}</span>
+                            <span title="รอบที่สมัคร">{formatRoundKey(getApplicationRoundKey(app))}</span>
                             {(app.systemRating && app.systemRating > 0) ? (
                               <span style={{ color: '#b45309', fontWeight: 700 }} title={app.systemComment || `คะแนนประเมิน: ${app.systemRating}/5`}>★ {app.systemRating}</span>
                             ) : null}
                           </div>
+                          {renderInterviewInfo(app)}
                         </div>
 
                         {/* ส่วนปุ่ม */}
@@ -2275,9 +2478,13 @@ export const AdminSection: React.FC = () => {
                           </td>
                           <td style={{ padding: '14px 18px', textAlign: 'center', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
                             {formatThaiDate(app.submissionDate)}
+                            <div style={{ fontSize: '0.72rem', marginTop: 2, color: 'var(--text-muted)' }} title="รอบที่สมัคร">
+                              {formatRoundKey(getApplicationRoundKey(app))}
+                            </div>
                           </td>
                           <td style={{ padding: '14px 18px', textAlign: 'center' }}>
                             {getStatusBadge(app.status)}
+                            {renderInterviewInfo(app, true)}
                           </td>
                           <td style={{ padding: '14px 18px', textAlign: 'center' }}>
                             {(app.systemRating && app.systemRating > 0) ? (
@@ -2384,6 +2591,13 @@ export const AdminSection: React.FC = () => {
               </table>
             </div>
             )}
+
+            {/* นัดสัมภาษณ์ */}
+            <InterviewScheduleModal
+              apps={interviewModalApps}
+              onClose={() => setInterviewModalApps([])}
+              onSave={handleSaveInterview}
+            />
 
             {/* ประวัติการสมัครทุนของนักศึกษา */}
             <StudentHistoryModal
@@ -2554,8 +2768,10 @@ export const AdminSection: React.FC = () => {
                       </span>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>ภาคเรียน:</span>
-                      <span style={{ fontSize: '0.82rem', color: 'var(--navy-700)' }}>{sch.term || 'ภาคการศึกษาที่ 1'}</span>
+                      <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>รอบปัจจุบัน:</span>
+                      <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--navy-700)' }} title={`${sch.term || 'ภาคการศึกษาที่ 1'} ปีการศึกษา ${sch.academicYear}`}>
+                        {getScholarshipRoundLabel(sch)}
+                      </span>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>เปิดรับสมัคร:</span>
@@ -2587,6 +2803,26 @@ export const AdminSection: React.FC = () => {
                       style={{ flex: 1, padding: '7px 0', fontSize: '0.82rem', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 5 }}
                     >
                       <Pencil size={13} /> แก้ไข
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => setNewRoundSch(sch)}
+                      title="เปิดรับสมัครทุนนี้ในเทอมใหม่ ใบสมัครเทอมก่อนยังอยู่ครบ"
+                      style={{
+                        flex: 1,
+                        padding: '7px 0',
+                        fontSize: '0.82rem',
+                        display: 'flex',
+                        justifyContent: 'center',
+                        alignItems: 'center',
+                        gap: 5,
+                        color: 'var(--math-green, #077b38)',
+                        borderColor: '#a7f3d0',
+                        background: '#ecfdf5'
+                      }}
+                    >
+                      <RefreshCw size={13} /> เปิดรอบใหม่
                     </button>
                     <button 
                       className="btn btn-sm"
@@ -3024,7 +3260,12 @@ export const AdminSection: React.FC = () => {
         )}
 
         {/* TAB 7: EMAIL DIGEST SETTINGS */}
-        {activeTab === 'email' && <EmailDigestSettingsPanel />}
+        {activeTab === 'email' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
+            <EmailDigestSettingsPanel />
+            <StudentResultEmailPanel />
+          </div>
+        )}
 
         {/* TAB 6: STUDENT RATINGS & SATISFACTION */}
         {activeTab === 'ratings' && (
@@ -3404,9 +3645,9 @@ export const AdminSection: React.FC = () => {
                       padding: '4px 10px',
                       borderRadius: '8px',
                       border: '1px solid',
-                      borderColor: reviewStatus === 'approved' ? '#86efac' : reviewStatus === 'rejected' ? '#fca5a5' : '#93c5fd',
-                      background: reviewStatus === 'approved' ? '#f0fdf4' : reviewStatus === 'rejected' ? '#fef2f2' : '#eff6ff',
-                      color: reviewStatus === 'approved' ? '#047857' : reviewStatus === 'rejected' ? '#b91c1c' : '#1d4ed8',
+                      borderColor: reviewStatus === 'approved' ? '#86efac' : reviewStatus === 'rejected' ? '#fca5a5' : reviewStatus === 'interview' ? '#ddd6fe' : '#93c5fd',
+                      background: reviewStatus === 'approved' ? '#f0fdf4' : reviewStatus === 'rejected' ? '#fef2f2' : reviewStatus === 'interview' ? '#f5f3ff' : '#eff6ff',
+                      color: reviewStatus === 'approved' ? '#047857' : reviewStatus === 'rejected' ? '#b91c1c' : reviewStatus === 'interview' ? '#6d28d9' : '#1d4ed8',
                       fontWeight: 600,
                       cursor: 'pointer',
                       outline: 'none'
@@ -3414,6 +3655,7 @@ export const AdminSection: React.FC = () => {
                     title="คลิกเพื่อเปลี่ยนสถานะใบสมัคร"
                   >
                     <option value="submitted">รอตรวจสอบ</option>
+                    <option value="interview">รอสัมภาษณ์</option>
                     <option value="approved">อนุมัติทุนการศึกษา</option>
                     <option value="rejected">ไม่ผ่านการพิจารณา</option>
                   </select>
@@ -4433,6 +4675,14 @@ export const AdminSection: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* เปิดรับสมัครทุนเดิมในรอบใหม่ */}
+      <NewRoundModal
+        scholarship={newRoundSch}
+        applications={newRoundApps}
+        onClose={() => setNewRoundSch(null)}
+        onSave={handleSaveNewRound}
+      />
 
       {isBulkTermModalOpen && (
         <div className="modal-backdrop open">

@@ -39,15 +39,17 @@ interface DbScholarshipApplicationRow {
 const mapDbStatusToAppStatus = (dbStatus: string, subStatus?: string): ApplicationStatus => {
   if (dbStatus === 'approved') return 'approved';
   if (dbStatus === 'rejected') return 'rejected';
-  if (subStatus && ['submitted'].includes(subStatus)) {
+  if (dbStatus === 'interview_scheduled') return 'interview';
+  if (subStatus && ['submitted', 'interview'].includes(subStatus)) {
     return subStatus as ApplicationStatus;
   }
   return 'submitted';
 };
 
-const mapAppStatusToDbStatus = (status: ApplicationStatus): 'pending' | 'approved' | 'rejected' => {
+const mapAppStatusToDbStatus = (status: ApplicationStatus): 'pending' | 'interview_scheduled' | 'approved' | 'rejected' => {
   if (status === 'approved') return 'approved';
   if (status === 'rejected') return 'rejected';
+  if (status === 'interview') return 'interview_scheduled';
   return 'pending';
 };
 
@@ -85,6 +87,8 @@ const mapRowToApplication = (row: DbScholarshipApplicationRow): Application => {
     submissionDate: row.created_at ? row.created_at.slice(0, 10) : new Date().toISOString().slice(0, 10),
     status,
     interviewDate: (formData.interviewDate as string) || 'รอประกาศวันสัมภาษณ์',
+    interviewLocation: (formData.interviewLocation as string) || '',
+    interviewNote: (formData.interviewNote as string) || '',
     score: (formData.score as number | null) ?? null,
     committeeNotes: row.note || (formData.committeeNotes as string) || '',
     documents: (formData.documents as string[]) || [],
@@ -368,7 +372,8 @@ export const applicationService = {
     status: ApplicationStatus,
     score: number | null,
     interviewDate: string,
-    notes: string
+    notes: string,
+    interviewDetails?: { location: string; note: string }
   ): Promise<boolean> {
     if (!isSupabaseConfigured()) return false;
 
@@ -391,6 +396,9 @@ export const applicationService = {
           subStatus: status,
           score,
           interviewDate: interviewDate || currentFormData.interviewDate,
+          ...(interviewDetails
+            ? { interviewLocation: interviewDetails.location, interviewNote: interviewDetails.note }
+            : {}),
           committeeNotes: notes
         };
 
