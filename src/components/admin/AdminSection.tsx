@@ -1247,7 +1247,7 @@ export const AdminSection: React.FC = () => {
           >
             <FileText size={15} />
             <span>จัดการใบสมัคร</span>
-            <span style={{
+            <span className="admin-tab-count" style={{
               background: activeTab === 'applications' ? 'rgba(255,255,255,0.25)' : '#E2E8F0',
               color: activeTab === 'applications' ? 'white' : '#475569',
               padding: '1px 6px',
@@ -1285,7 +1285,7 @@ export const AdminSection: React.FC = () => {
           >
             <GraduationCap size={15} />
             <span>จัดการประกาศทุน</span>
-            <span style={{
+            <span className="admin-tab-count" style={{
               background: activeTab === 'scholarships' ? 'rgba(255,255,255,0.25)' : '#E2E8F0',
               color: activeTab === 'scholarships' ? 'white' : '#475569',
               padding: '1px 6px',
@@ -1323,7 +1323,7 @@ export const AdminSection: React.FC = () => {
           >
             <Bell size={15} />
             <span>ข่าวสาร & ประกาศ</span>
-            <span style={{
+            <span className="admin-tab-count" style={{
               background: activeTab === 'news' ? 'rgba(255,255,255,0.25)' : '#E2E8F0',
               color: activeTab === 'news' ? 'white' : '#475569',
               padding: '1px 6px',
@@ -1361,7 +1361,7 @@ export const AdminSection: React.FC = () => {
           >
             <HelpCircle size={15} />
             <span>คำถามที่พบบ่อย</span>
-            <span style={{
+            <span className="admin-tab-count" style={{
               background: activeTab === 'faq' ? 'rgba(255,255,255,0.25)' : '#E2E8F0',
               color: activeTab === 'faq' ? 'white' : '#475569',
               padding: '1px 6px',
@@ -1399,7 +1399,7 @@ export const AdminSection: React.FC = () => {
           >
             <FileDown size={15} />
             <span>เอกสาร & PDF</span>
-            <span style={{
+            <span className="admin-tab-count" style={{
               background: activeTab === 'downloads' ? 'rgba(255,255,255,0.25)' : '#E2E8F0',
               color: activeTab === 'downloads' ? 'white' : '#475569',
               padding: '1px 6px',
@@ -1437,7 +1437,7 @@ export const AdminSection: React.FC = () => {
           >
             <Star size={15} />
             <span>คะแนนประเมิน</span>
-            <span style={{
+            <span className="admin-tab-count" style={{
               background: activeTab === 'ratings' ? 'rgba(255,255,255,0.25)' : '#E2E8F0',
               color: activeTab === 'ratings' ? 'white' : '#475569',
               padding: '1px 6px',
@@ -1765,22 +1765,6 @@ export const AdminSection: React.FC = () => {
                     value: 'all', 
                     label: 'ทั้งหมด', 
                     count: applications.length,
-                    activeBg: 'var(--math-green, #077b38)',
-                    activeBorder: 'var(--math-green, #077b38)',
-                    activeColor: '#ffffff',
-                    inactiveBg: '#f0fdf4',
-                    inactiveBorder: '#bbf7d0',
-                    inactiveColor: 'var(--math-green)',
-                    badgeBg: '#dcfce7',
-                    badgeText: '#065f46',
-                    activeBadgeBg: 'rgba(255,255,255,0.28)',
-                    activeBadgeText: '#ffffff',
-                    shadow: '0 2px 8px rgba(7, 123, 56, 0.35)'
-                  },
-                  { 
-                    value: 'submitted', 
-                    label: 'รอตรวจสอบ',
-                    count: applications.filter(a => a.status === 'submitted').length,
                     activeBg: '#2563eb',
                     activeBorder: '#2563eb',
                     activeColor: '#ffffff',
@@ -1794,8 +1778,24 @@ export const AdminSection: React.FC = () => {
                     shadow: '0 2px 8px rgba(37, 99, 235, 0.35)'
                   },
                   { 
+                    value: 'submitted',
+                    label: 'รอตรวจ',
+                    count: applications.filter(a => a.status === 'submitted').length,
+                    activeBg: '#d97706',
+                    activeBorder: '#d97706',
+                    activeColor: '#ffffff',
+                    inactiveBg: '#fffbeb',
+                    inactiveBorder: '#fde68a',
+                    inactiveColor: '#b45309',
+                    badgeBg: '#fef3c7',
+                    badgeText: '#92400e',
+                    activeBadgeBg: 'rgba(255,255,255,0.28)',
+                    activeBadgeText: '#ffffff',
+                    shadow: '0 2px 8px rgba(217, 119, 6, 0.35)'
+                  },
+                  {
                     value: 'approved', 
-                    label: 'อนุมัติทุนแล้ว', 
+                    label: 'อนุมัติ',
                     count: applications.filter(a => a.status === 'approved').length,
                     activeBg: '#059669',
                     activeBorder: '#059669',
@@ -1811,7 +1811,7 @@ export const AdminSection: React.FC = () => {
                   },
                   { 
                     value: 'rejected', 
-                    label: 'ไม่ผ่านการพิจารณา', 
+                    label: 'ไม่ผ่าน',
                     count: applications.filter(a => a.status === 'rejected').length,
                     activeBg: '#dc2626',
                     activeBorder: '#dc2626',
@@ -2451,16 +2451,6 @@ export const AdminSection: React.FC = () => {
                         onChange={() => toggleScholarshipSelection(sch.id)}
                         aria-label={`เลือกทุน ${sch.title} เพื่อปรับวันรับสมัคร`}
                       />
-                      <span style={{
-                        fontSize: '0.75rem',
-                        background: sch.scope === 'internal' ? 'var(--math-green-soft)' : 'var(--kmutnb-orange-glow)',
-                        color: sch.scope === 'internal' ? 'var(--math-green)' : 'var(--kmutnb-orange)',
-                        padding: '3px 8px',
-                        borderRadius: '4px',
-                        fontWeight: 600
-                      }}>
-                        {sch.scope === 'internal' ? 'ทุนภายในภาควิชา' : 'ทุนภายนอก/เครือข่าย'}
-                      </span>
                     </div>
 
                     <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginLeft: 'auto' }}>

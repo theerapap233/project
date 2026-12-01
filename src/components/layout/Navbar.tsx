@@ -53,12 +53,22 @@ export const Navbar: React.FC = () => {
   const staffInitials = staffNamePart.replace(/^[เแโใไ]/, '').slice(0, 1) || (isStudent ? 'น' : 'S');
 
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+  const [isStaffProfilePageOpen, setIsStaffProfilePageOpen] = useState(false);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [isPersonalInfoModalOpen, setIsPersonalInfoModalOpen] = useState(false);
   const [isChangingPassword, setIsChangingPassword] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
+
+  const openProfileEditor = () => {
+    setCurrentPassword('');
+    setNewPassword('');
+    setConfirmNewPassword('');
+    setIsStaffProfilePageOpen(false);
+    setIsProfileMenuOpen(false);
+    setIsEditingProfile(true);
+  };
 
   const [profileForm, setProfileForm] = useState({
     name: currentUser?.name || '',
@@ -109,6 +119,15 @@ export const Navbar: React.FC = () => {
     document.addEventListener('click', handleClickOutside);
     return () => document.removeEventListener('click', handleClickOutside);
   }, []);
+
+  useEffect(() => {
+    if (!isStaffProfilePageOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsStaffProfilePageOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isStaffProfilePageOpen]);
 
   const handleProfileImageChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.currentTarget.files?.[0];
@@ -346,28 +365,37 @@ export const Navbar: React.FC = () => {
                 type="button"
                 data-profile-menu-trigger="true"
                 onClick={() => {
-                  setIsProfileMenuOpen(prev => !prev);
+                  if (isStudent) {
+                    setIsProfileMenuOpen(prev => !prev);
+                  } else {
+                    setIsStaffProfilePageOpen(true);
+                  }
                   setIsEditingProfile(false);
                 }}
-                aria-label={`เปิดโปรไฟล์ ${currentUser.name}`}
+                aria-label="เปิดเมนูโปรไฟล์"
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: 8,
-                  background: isStudent ? 'rgba(7, 123, 56, 0.08)' : 'rgba(100, 116, 139, 0.08)',
-                  border: isStudent ? '1.5px solid rgba(7, 123, 56, 0.35)' : '2px solid rgba(100, 116, 139, 0.35)',
-                  borderRadius: '24px',
-                  padding: '3px 12px 3px 4px',
+                justifyContent: 'center',
+                width: 44,
+                height: 44,
+                flex: '0 0 44px',
+                boxSizing: 'border-box',
+                background: 'transparent',
+                border: isStudent ? '2px solid #077b38' : '2px solid #dc2626',
+                borderRadius: '50%',
+                padding: 3,
                   cursor: 'pointer',
-                  boxShadow: '0 2px 8px rgba(15, 23, 42, 0.06)'
+                boxShadow: 'none'
                 }}
-                title={`โปรไฟล์ ${currentUser.name}`}
+                title="เปิดเมนูโปรไฟล์"
               >
                 <span style={{
-                  width: 32,
-                  height: 32,
+                width: 34,
+                height: 34,
+                flex: '0 0 34px',
                   borderRadius: '50%',
-                  background: isStudent ? 'var(--math-green, #077b38)' : '#64748b',
+                background: '#64748b',
                   color: 'white',
                   display: 'flex',
                   alignItems: 'center',
@@ -382,29 +410,9 @@ export const Navbar: React.FC = () => {
                     <img src={currentUser.avatarUrl} alt="รูปโปรไฟล์" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                   ) : staffInitials}
                 </span>
-
-                <div style={{ textAlign: 'left', lineHeight: 1.25 }}>
-                  <div
-                    title={displayFullName}
-                    style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-main)', maxWidth: 'min(260px, 42vw)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-                  >
-                    {displayFullName}
-                  </div>
-                  <span style={{
-                    fontSize: '0.68rem',
-                    fontWeight: 600,
-                    color: isStudent ? '#077b38' : '#475569',
-                    background: isStudent ? '#ecfdf5' : '#f1f5f9',
-                    padding: '1px 6px',
-                    borderRadius: '4px',
-                    display: 'inline-block'
-                  }}>
-                    {isStudent ? '🎓 นักศึกษา' : '🛡️ เจ้าหน้าที่'}
-                  </span>
-                </div>
               </button>
 
-              {isProfileMenuOpen && (
+              {isStudent && isProfileMenuOpen && (
                 <div
                   data-profile-menu-root="true"
                   style={{
@@ -469,13 +477,7 @@ export const Navbar: React.FC = () => {
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                     <button
                       type="button"
-                      onClick={() => {
-                        setCurrentPassword('');
-                        setNewPassword('');
-                        setConfirmNewPassword('');
-                        setIsEditingProfile(true);
-                        setIsProfileMenuOpen(false);
-                      }}
+                      onClick={openProfileEditor}
                       style={{
                         background: 'transparent',
                         border: 'none',
@@ -586,8 +588,188 @@ export const Navbar: React.FC = () => {
         </div>
       </div>
 
+      {isStaffProfilePageOpen && currentUser && !isStudent && typeof document !== 'undefined' && createPortal(
+        <div className="account-page-overlay">
+          <div className="account-page-shell" data-profile-menu-root="true">
+            <aside className="account-page-sidebar">
+              <div className="account-page-sidebar-heading">
+                <ShieldCheck size={20} />
+                <div>
+                  <strong>บัญชีเจ้าหน้าที่</strong>
+                  <span>จัดการข้อมูลบัญชีของคุณ</span>
+                </div>
+              </div>
+              <nav className="account-page-navigation" aria-label="เมนูบัญชีเจ้าหน้าที่">
+                <div className="account-page-navigation-current" aria-current="page">
+                  <UserRound size={18} />
+                  <span>ข้อมูลส่วนตัว</span>
+                </div>
+                <button
+                  type="button"
+                  className="account-page-logout"
+                  onClick={() => {
+                    setIsStaffProfilePageOpen(false);
+                    openLogoutModal();
+                  }}
+                >
+                  <span aria-hidden="true">🚪</span>
+                  <span>ออกจากระบบ</span>
+                </button>
+              </nav>
+            </aside>
+
+            <main className="account-page-content">
+              <header className="account-page-header">
+                <div>
+                  <span className="section-tag-minimal">STAFF ACCOUNT</span>
+                  <h1>ข้อมูลส่วนตัว</h1>
+                  <p>แก้ไขข้อมูลบัญชีและตั้งค่าความปลอดภัยได้จากหน้านี้</p>
+                </div>
+                <button
+                  type="button"
+                  className="account-page-close"
+                  onClick={() => setIsStaffProfilePageOpen(false)}
+                  aria-label="ปิดหน้าข้อมูลบัญชี"
+                  title="ปิด"
+                >
+                  <X size={20} />
+                </button>
+              </header>
+
+              <form className="account-page-profile-form" onSubmit={handleSaveProfile}>
+                <div className="staff-profile-photo-editor staff-profile-photo-centered">
+                  <div className="staff-profile-avatar-wrap">
+                    <div className="staff-profile-photo-preview">
+                      {profileForm.avatarUrl ? <img src={profileForm.avatarUrl} alt="รูปโปรไฟล์" /> : staffInitials}
+                    </div>
+                    <label className="staff-profile-photo-upload" htmlFor="staff-profile-photo" title="เปลี่ยนรูปโปรไฟล์" aria-label="เปลี่ยนรูปโปรไฟล์">
+                      <Camera size={16} />
+                    </label>
+                    {profileForm.avatarUrl && (
+                      <button type="button" className="staff-profile-photo-remove-icon" onClick={() => setProfileForm(prev => ({ ...prev, avatarUrl: '' }))} aria-label="ลบรูปโปรไฟล์" title="ลบรูปโปรไฟล์">
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                  </div>
+                  <input id="staff-profile-photo" className="staff-profile-file-input" type="file" accept="image/*" onChange={handleProfileImageChange} aria-label="เลือกรูปโปรไฟล์" />
+                </div>
+
+                <div className="staff-profile-edit-fields staff-profile-staff-fields">
+                  <div className="staff-profile-edit-field">
+                    <label htmlFor="staff-profile-name">ชื่อ-นามสกุล</label>
+                    <div className="staff-profile-input-wrap">
+                      <UserRound size={17} aria-hidden="true" />
+                      <input
+                        id="staff-profile-name"
+                        className="form-input-light"
+                        value={profileForm.name}
+                        onChange={(e) => setProfileForm(prev => ({ ...prev, name: e.target.value }))}
+                        placeholder="ชื่อ-นามสกุล"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div className="staff-profile-edit-field">
+                    <label>สิทธิ์การใช้งาน</label>
+                    <div className="staff-profile-role-badge">
+                      <ShieldCheck size={17} aria-hidden="true" />
+                      {currentUser.role === 'admin' ? 'ผู้ดูแลระบบสูงสุด' : 'เจ้าหน้าที่'}
+                    </div>
+                  </div>
+
+                  <div className="staff-profile-edit-field">
+                    <label htmlFor="staff-profile-email">อีเมล</label>
+                    <div className="staff-profile-input-wrap">
+                      <Mail size={17} aria-hidden="true" />
+                      <input
+                        id="staff-profile-email"
+                        type="email"
+                        className="form-input-light"
+                        value={profileForm.email}
+                        onChange={(e) => setProfileForm(prev => ({ ...prev, email: e.target.value }))}
+                        placeholder="อีเมล"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div className="staff-profile-edit-field">
+                    <label htmlFor="staff-profile-position">ตำแหน่ง</label>
+                    <div className="staff-profile-input-wrap">
+                      <BriefcaseBusiness size={17} aria-hidden="true" />
+                      <input
+                        id="staff-profile-position"
+                        className="form-input-light"
+                        value={profileForm.position}
+                        onChange={(e) => setProfileForm(prev => ({ ...prev, position: e.target.value }))}
+                        placeholder="ตำแหน่ง"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <section className="staff-profile-password-section account-page-password-section">
+                    <div className="staff-profile-password-heading">
+                      <span className="staff-profile-password-icon"><LockKeyhole size={17} /></span>
+                      <div>
+                        <strong>เปลี่ยนรหัสผ่าน</strong>
+                        <span>ตั้งรหัสผ่านใหม่อย่างน้อย 8 ตัวอักษร</span>
+                      </div>
+                    </div>
+                    <div className="staff-profile-password-fields">
+                      <label className="staff-password-field-full">รหัสผ่านเดิม
+                        <input
+                          className="form-input-light"
+                          type="password"
+                          autoComplete="current-password"
+                          value={currentPassword}
+                          onChange={event => setCurrentPassword(event.target.value)}
+                          placeholder="กรอกรหัสผ่านปัจจุบัน"
+                        />
+                      </label>
+                      <label>รหัสผ่านใหม่
+                        <input
+                          className="form-input-light"
+                          type="password"
+                          autoComplete="new-password"
+                          value={newPassword}
+                          onChange={event => setNewPassword(event.target.value)}
+                          minLength={8}
+                        />
+                      </label>
+                      <label>ยืนยันรหัสผ่านใหม่
+                        <input
+                          className="form-input-light"
+                          type="password"
+                          autoComplete="new-password"
+                          value={confirmNewPassword}
+                          onChange={event => setConfirmNewPassword(event.target.value)}
+                          minLength={8}
+                        />
+                      </label>
+                    </div>
+                    <button type="button" className="btn btn-secondary staff-profile-password-submit" onClick={() => void handleChangePassword()}>
+                      <LockKeyhole size={15} />
+                      เปลี่ยนรหัสผ่าน
+                    </button>
+                  </section>
+                </div>
+
+                <div className="staff-profile-dialog-actions account-page-form-actions">
+                  <button type="submit" className="btn btn-primary">
+                    บันทึกข้อมูล
+                  </button>
+                </div>
+              </form>
+            </main>
+          </div>
+        </div>,
+        document.body
+      )}
+
       {/* Edit Profile Modal */}
-      {isEditingProfile && typeof document !== 'undefined' && createPortal(
+      {isEditingProfile && isStudent && typeof document !== 'undefined' && createPortal(
         <div className="staff-profile-overlay" onClick={() => setIsEditingProfile(false)}>
           <div
             className={`staff-profile-edit-dialog${isStudent ? ' student-profile-edit-dialog' : ''}`}

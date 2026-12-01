@@ -5,6 +5,7 @@ import { HeroSection } from './components/hero/HeroSection';
 import { NewsSection } from './components/news/NewsSection';
 import { ScholarshipDirectory } from './components/scholarships/ScholarshipDirectory';
 import { DownloadsSection } from './components/downloads/DownloadsSection';
+import { FAQSection } from './components/FAQSection';
 import { Footer } from './components/layout/Footer';
 import { AdminSection } from './components/admin/AdminSection';
 import { PreviewBanner } from './components/ui/PreviewBanner';
@@ -60,6 +61,9 @@ const MainContent: React.FC = () => {
 
             {/* Section 3: Documents & Downloads */}
             <DownloadsSection />
+
+            {/* Section 4: Frequently asked questions */}
+            <FAQSection />
           </>
         )}
       </main>

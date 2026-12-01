@@ -2550,6 +2550,199 @@ button, input, select, textarea {
   backdrop-filter: blur(8px);
 }
 
+.account-page-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: grid;
+  place-items: start center;
+  overflow: auto;
+  padding: 12px;
+  background:
+    radial-gradient(ellipse at 92% 0, rgba(14, 165, 233, 0.08), transparent 34rem),
+    linear-gradient(180deg, #f8fbff 0%, #f6f8fc 100%);
+}
+
+.account-page-shell {
+  display: grid;
+  width: min(1080px, 100%);
+  height: min(860px, calc(100dvh - 24px));
+  min-height: 0;
+  grid-template-columns: 280px minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.16);
+}
+
+.account-page-sidebar {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 24px 16px;
+  border-right: 1px solid #e8edf3;
+  background: rgba(255, 255, 255, 0.82);
+}
+
+.account-page-sidebar-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 8px 26px;
+  color: #047857;
+}
+
+.account-page-sidebar-heading > svg {
+  flex: 0 0 auto;
+}
+
+.account-page-sidebar-heading strong,
+.account-page-sidebar-heading span {
+  display: block;
+}
+
+.account-page-sidebar-heading strong {
+  color: #0f172a;
+  font-size: 0.95rem;
+}
+
+.account-page-sidebar-heading span {
+  margin-top: 3px;
+  color: #64748b;
+  font-size: 0.75rem;
+}
+
+.account-page-navigation {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.account-page-navigation button,
+.account-page-navigation-current {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 11px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: #475569;
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.account-page-navigation button:hover {
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+.account-page-navigation-current {
+  border-color: #bbf7d0;
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.account-page-navigation .account-page-logout {
+  margin-top: 10px;
+  color: #dc2626;
+}
+
+.account-page-navigation .account-page-logout:hover {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.account-page-content {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: clamp(24px, 5vw, 52px);
+  background:
+    radial-gradient(ellipse at 100% 0, rgba(16, 185, 129, 0.05), transparent 28rem),
+    #fff;
+}
+
+.account-page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 30px;
+}
+
+.account-page-header h1 {
+  margin: 0;
+  color: #0f172a;
+  font-size: clamp(1.45rem, 3vw, 1.9rem);
+  font-weight: 750;
+}
+
+.account-page-header p {
+  margin: 7px 0 0;
+  color: #64748b;
+  font-size: 0.9rem;
+}
+
+.account-page-close {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid #e2e8f0;
+  border-radius: 11px;
+  background: #fff;
+  color: #64748b;
+  cursor: pointer;
+}
+
+.account-page-close:hover {
+  border-color: #cbd5e1;
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+.account-page-profile-form {
+  max-width: 860px;
+  padding: 26px;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.045);
+}
+
+.account-page-profile-form .staff-profile-photo-centered {
+  margin-bottom: 24px;
+}
+
+.account-page-password-section {
+  margin-top: 2px;
+}
+
+.account-page-form-actions {
+  position: sticky;
+  z-index: 2;
+  bottom: 0;
+  margin-top: 18px;
+  padding: 14px 0 2px;
+  border-top: 1px solid #e8edf3;
+  background: #fff;
+  box-shadow: 0 -8px 14px rgba(255, 255, 255, 0.9);
+}
+
+.account-page-navigation button:focus-visible,
+.account-page-close:focus-visible {
+  outline: 3px solid rgba(7, 123, 56, 0.22);
+  outline-offset: 2px;
+}
+
 .staff-profile-dialog {
   width: min(100%, 460px);
   padding: 24px;
@@ -5354,6 +5547,242 @@ body:has(.modal-backdrop.open) .preview-mode-dock {
   }
 }
 
+/* Refined application management dashboard */
+.admin-dashboard .admin-applications-minimal .admin-kpi-grid {
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.admin-dashboard .admin-applications-minimal .admin-kpi-grid .kpi-card {
+  min-height: 128px;
+  padding: 18px 20px !important;
+  border: 1px solid var(--border-light) !important;
+  border-top: 3px solid var(--kpi-accent) !important;
+  border-radius: 16px !important;
+  cursor: pointer;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.admin-dashboard .admin-applications-minimal .kpi-card-header {
+  margin-bottom: 6px;
+}
+
+.admin-dashboard .admin-applications-minimal .kpi-card-header > span {
+  font-size: 0.9rem !important;
+  letter-spacing: -0.01em;
+}
+
+.admin-dashboard .admin-applications-minimal .admin-kpi-grid .kpi-card-header > div {
+  width: 40px !important;
+  height: 40px !important;
+  border-radius: 12px !important;
+  border: 1px solid color-mix(in srgb, var(--kpi-accent) 18%, white) !important;
+  box-shadow: 0 5px 14px color-mix(in srgb, var(--kpi-accent) 10%, transparent);
+}
+
+.admin-dashboard .admin-applications-minimal .kpi-value {
+  margin-top: 2px !important;
+  font-size: 2rem !important;
+  line-height: 1;
+}
+
+.admin-dashboard .admin-applications-minimal .application-filters-minimal {
+  padding: 12px !important;
+  border-radius: 14px !important;
+  border-color: #e7edf3 !important;
+  background: linear-gradient(180deg, #fff 0%, #fbfdfe 100%) !important;
+  box-shadow: 0 5px 18px rgba(15, 23, 42, 0.035) !important;
+}
+
+.admin-dashboard .admin-applications-minimal .application-filters-minimal .form-input-light {
+  min-height: 44px !important;
+  height: 44px !important;
+  border-radius: 10px !important;
+  background: #fff !important;
+}
+
+.admin-dashboard .admin-applications-minimal .application-status-filters-minimal {
+  margin-bottom: 16px !important;
+  padding: 10px 12px;
+  border: 1px solid #e7edf3;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 5px 18px rgba(15, 23, 42, 0.035);
+}
+
+.admin-dashboard .admin-applications-minimal .application-status-filters-minimal button.application-status-option {
+  min-height: 38px;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+  transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.admin-dashboard .admin-applications-minimal .application-status-filters-minimal button.application-status-option:hover {
+  transform: translateY(-1px);
+}
+
+.admin-dashboard .admin-applications-minimal .application-status-filters-minimal button.application-status-option.is-active {
+  box-shadow: 0 5px 14px rgba(15, 23, 42, 0.12) !important;
+}
+
+.admin-dashboard .admin-applications-minimal .application-status-filters-minimal button.application-print-button {
+  min-height: 38px;
+  border-radius: 9px !important;
+  border: 1px solid #dfe7ef !important;
+  background: #f8fafc !important;
+  box-shadow: none !important;
+}
+
+.admin-dashboard .admin-applications-minimal .application-status-filters-minimal [aria-label="เลือกมุมมองรายการใบสมัคร"] {
+  border-radius: 11px !important;
+  background: #f8fafc !important;
+}
+
+.admin-dashboard .admin-applications-minimal .application-status-filters-minimal {
+  flex-wrap: nowrap !important;
+  gap: 8px !important;
+  margin-bottom: 14px !important;
+  padding: 8px 10px;
+}
+
+.admin-dashboard .admin-applications-minimal .application-status-filters-minimal > div:first-child {
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-wrap: nowrap !important;
+  gap: 6px !important;
+}
+
+.admin-dashboard .admin-applications-minimal .application-status-filters-minimal > div:first-child > div {
+  flex-wrap: nowrap !important;
+  gap: 6px !important;
+}
+
+.admin-dashboard .admin-applications-minimal .application-status-filters-minimal button.application-status-option {
+  min-height: 36px;
+  padding: 5px 10px !important;
+  white-space: nowrap;
+}
+
+.admin-dashboard .admin-applications-minimal .application-status-filters-minimal button.application-status-option.status-rejected {
+  max-width: 170px;
+}
+
+.admin-dashboard .admin-applications-minimal .application-status-filters-minimal button.application-status-option.status-rejected > span:first-child {
+  max-width: 118px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-dashboard .admin-applications-minimal .application-status-filters-minimal button.application-print-button {
+  min-height: 36px;
+  padding: 5px 9px !important;
+}
+
+@media (max-width: 1320px) {
+  .admin-dashboard .admin-applications-minimal .application-status-filters-minimal {
+    flex-wrap: wrap !important;
+  }
+
+  .admin-dashboard .admin-applications-minimal .application-status-filters-minimal > div:first-child {
+    flex: 1 1 100%;
+  }
+
+  .admin-dashboard .admin-applications-minimal .application-status-filters-minimal > div:last-child {
+    margin-left: auto;
+  }
+}
+
+@media (max-width: 768px) {
+  .admin-dashboard .admin-applications-minimal .admin-kpi-grid {
+    gap: 10px;
+  }
+
+  .admin-dashboard .admin-applications-minimal .admin-kpi-grid .kpi-card {
+    min-height: 116px;
+    padding: 14px 14px !important;
+    border-radius: 14px !important;
+  }
+
+  .admin-dashboard .admin-applications-minimal .kpi-card-header > span {
+    font-size: 0.82rem !important;
+  }
+
+  .admin-dashboard .admin-applications-minimal .kpi-value {
+    font-size: 1.65rem !important;
+  }
+
+  .admin-dashboard .admin-applications-minimal .application-status-filters-minimal {
+    align-items: stretch;
+  }
+}
+
+@media (max-width: 760px) {
+  .account-page-overlay {
+    display: block;
+    padding: 0;
+  }
+
+  .account-page-shell {
+    width: 100%;
+    height: auto;
+    min-height: 100dvh;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .account-page-sidebar {
+    padding: 18px 14px 12px;
+    border-right: 0;
+    border-bottom: 1px solid #e8edf3;
+  }
+
+  .account-page-sidebar-heading {
+    margin: 0 4px 14px;
+  }
+
+  .account-page-navigation {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+  }
+
+  .account-page-navigation button,
+  .account-page-navigation-current {
+    min-height: 44px;
+    justify-content: center;
+    gap: 6px;
+    padding: 6px;
+    font-size: 0.75rem;
+  }
+
+  .account-page-navigation .account-page-logout {
+    margin-top: 0;
+  }
+
+  .account-page-content {
+    min-height: auto;
+    overflow: visible;
+    padding: 26px 16px;
+  }
+
+  .account-page-header {
+    margin-bottom: 22px;
+  }
+
+  .account-page-profile-form {
+    padding: 18px 14px;
+  }
+
+  .account-page-form-actions .btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .preview-mode-dock {
     animation: none;
@@ -5586,6 +6015,126 @@ body:has(.modal-backdrop.open) .preview-mode-dock {
   border-radius: 4px;
 }
 
+.faq-section {
+  padding-top: 56px;
+  padding-bottom: 64px;
+  background: linear-gradient(180deg, #f8fafc 0%, #fff 100%);
+}
+
+.faq-section .section-header {
+  margin-bottom: 28px;
+}
+
+.faq-section .section-tag-minimal {
+  border: 1px solid #bbf7d0;
+  background: #f0fdf4;
+}
+
+.faq-section-subtitle {
+  margin: 8px 0 0;
+  color: var(--text-muted, #64748b);
+  font-size: 0.95rem;
+}
+
+.faq-list {
+  display: grid;
+  max-width: 860px;
+  gap: 12px;
+  margin: 0 auto;
+}
+
+.faq-item {
+  overflow: hidden;
+  border: 1px solid var(--border-light, #e2e8f0);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 3px 12px rgba(15, 23, 42, 0.035);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.faq-item[open] {
+  border-color: #b7dfc5;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.06);
+}
+
+.faq-question {
+  display: flex;
+  min-height: 62px;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  color: var(--navy-900, #0f172a);
+  font-size: 0.98rem;
+  font-weight: 650;
+  line-height: 1.5;
+  cursor: pointer;
+  list-style: none;
+}
+
+.faq-question::-webkit-details-marker {
+  display: none;
+}
+
+.faq-question-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 10px;
+  background: #eff8f2;
+  color: var(--math-green, #077b38);
+}
+
+.faq-chevron {
+  flex: 0 0 auto;
+  margin-left: auto;
+  color: #64748b;
+  transition: transform 0.18s ease;
+}
+
+.faq-item[open] .faq-chevron {
+  transform: rotate(180deg);
+  color: var(--math-green, #077b38);
+}
+
+.faq-answer {
+  padding: 0 20px 18px 64px;
+  color: var(--text-muted, #64748b);
+  font-size: 0.92rem;
+  line-height: 1.75;
+  white-space: pre-line;
+}
+
+.faq-question:focus-visible {
+  outline: 3px solid rgba(7, 123, 56, 0.22);
+  outline-offset: -3px;
+}
+
+@media (max-width: 600px) {
+  .faq-section {
+    padding-top: 42px;
+    padding-bottom: 48px;
+  }
+
+  .faq-question {
+    min-height: 58px;
+    gap: 9px;
+    padding: 12px;
+    font-size: 0.91rem;
+  }
+
+  .faq-question-icon {
+    width: 30px;
+    height: 30px;
+  }
+
+  .faq-answer {
+    padding: 0 14px 16px 51px;
+    font-size: 0.87rem;
+  }
+}
+
 @media (max-width: 1024px) {
   .news-grid-minimal {
     grid-template-columns: repeat(2, 1fr);
@@ -5756,7 +6305,7 @@ body:has(.modal-backdrop.open) .preview-mode-dock {
   flex: 1;
 }
 
-.admin-dashboard .admin-tab-button > span:last-child {
+.admin-dashboard .admin-tab-button > .admin-tab-count {
   padding: 2px 7px !important;
   border: 1px solid #e2e8f0;
   border-radius: 999px !important;
@@ -5776,7 +6325,7 @@ body:has(.modal-backdrop.open) .preview-mode-dock {
   color: #059669;
 }
 
-.admin-dashboard .admin-tab-button[data-active="true"] > span:last-child {
+.admin-dashboard .admin-tab-button[data-active="true"] > .admin-tab-count {
   border-color: #a7f3d0;
   background: #d1fae5 !important;
   color: #047857 !important;
@@ -6163,6 +6712,54 @@ body:has(.modal-backdrop.open) .preview-mode-dock {
   color: #fff !important;
 }
 
+.admin-dashboard .admin-applications-minimal .application-status-filters-minimal button.application-status-option.status-all {
+  border-color: #bfdbfe !important;
+  background: #eff6ff !important;
+  color: #1d4ed8 !important;
+}
+
+.admin-dashboard .admin-applications-minimal .application-status-filters-minimal button.application-status-option.status-all.is-active {
+  border-color: #2563eb !important;
+  background: #2563eb !important;
+  color: #fff !important;
+}
+
+.admin-dashboard .admin-applications-minimal .application-status-filters-minimal button.application-status-option.status-submitted {
+  border-color: #fde68a !important;
+  background: #fffbeb !important;
+  color: #b45309 !important;
+}
+
+.admin-dashboard .admin-applications-minimal .application-status-filters-minimal button.application-status-option.status-submitted.is-active {
+  border-color: #d97706 !important;
+  background: #d97706 !important;
+  color: #fff !important;
+}
+
+.admin-dashboard .admin-applications-minimal .application-status-filters-minimal button.application-status-option.status-approved {
+  border-color: #bbf7d0 !important;
+  background: #f0fdf4 !important;
+  color: #047857 !important;
+}
+
+.admin-dashboard .admin-applications-minimal .application-status-filters-minimal button.application-status-option.status-approved.is-active {
+  border-color: #059669 !important;
+  background: #059669 !important;
+  color: #fff !important;
+}
+
+.admin-dashboard .admin-applications-minimal .application-status-filters-minimal button.application-status-option.status-rejected {
+  border-color: #fecaca !important;
+  background: #fef2f2 !important;
+  color: #be123c !important;
+}
+
+.admin-dashboard .admin-applications-minimal .application-status-filters-minimal button.application-status-option.status-rejected.is-active {
+  border-color: #dc2626 !important;
+  background: #dc2626 !important;
+  color: #fff !important;
+}
+
 .admin-dashboard .admin-applications-minimal .application-status-filters-minimal .application-print-button {
   display: inline-flex;
   min-height: 36px;
@@ -6228,15 +6825,15 @@ body:has(.modal-backdrop.open) .preview-mode-dock {
 }
 
 .admin-dashboard .admin-applications-minimal .admin-kpi-grid .kpi-card:nth-child(1) {
-  --kpi-accent: #077b38;
-  border-top-color: #077b38 !important;
-  background: linear-gradient(135deg, #f0fdf4 0%, #fff 78%) !important;
-}
-
-.admin-dashboard .admin-applications-minimal .admin-kpi-grid .kpi-card:nth-child(2) {
   --kpi-accent: #2563eb;
   border-top-color: #2563eb !important;
   background: linear-gradient(135deg, #eff6ff 0%, #fff 78%) !important;
+}
+
+.admin-dashboard .admin-applications-minimal .admin-kpi-grid .kpi-card:nth-child(2) {
+  --kpi-accent: #d97706;
+  border-top-color: #d97706 !important;
+  background: linear-gradient(135deg, #fffbeb 0%, #fff 78%) !important;
 }
 
 .admin-dashboard .admin-applications-minimal .admin-kpi-grid .kpi-card:nth-child(3) {
