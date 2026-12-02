@@ -13,6 +13,7 @@
  * สคริปต์ตรวจทุก 10 นาที จึงส่งช้ากว่าเวลาที่ตั้งได้ไม่เกินประมาณ 10 นาที
  */
 
+const SCRIPT_VERSION = '2026-12-02';
 const TZ = 'Asia/Bangkok';
 const SENDER_NAME = 'ระบบทุนการศึกษา ภาควิชาคณิตศาสตร์ มจพ.';
 const THAI_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
@@ -41,11 +42,17 @@ function testConnection() {
   const settings = getSettings_();
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
   const apps = fetchApplications_(since, new Date());
-  Logger.log('เชื่อมต่อ Supabase สำเร็จ');
+  Logger.log('เชื่อมต่อ Supabase สำเร็จ (สคริปต์เวอร์ชัน ' + SCRIPT_VERSION + ')');
   Logger.log('เปิดใช้งาน: ' + settings.enabled + ' | เวลาส่ง: ' + settings.send_time + ' | ผู้รับ: ' + (settings.recipients || []).join(', '));
   Logger.log('ผู้สมัครใน 24 ชม. ที่ผ่านมา: ' + apps.length + ' ใบสมัคร');
   if (settings.student_notify_time !== undefined) {
-    Logger.log('แจ้งผลนักศึกษา: ' + settings.student_notify_enabled + ' | เวลาส่ง: ' + settings.student_notify_time);
+    Logger.log('แจ้งผลนักศึกษา: ' + settings.student_notify_enabled + ' | เวลาส่ง: ' + settings.student_notify_time +
+      ' | อีเมลทดสอบ: ' + (settings.student_test_email || '(ยังไม่ได้ใส่ ใช้ผู้รับสรุปรายวัน)'));
+    if (settings.student_script_version === undefined) {
+      Logger.log('ยังไม่ได้รัน supabase/student_result_emails_test.sql (ช่องอีเมลทดสอบยังไม่ทำงาน)');
+    } else {
+      updateSettings_({ student_script_version: SCRIPT_VERSION });
+    }
   } else {
     Logger.log('ยังไม่ได้รัน supabase/student_result_emails.sql (ส่วนแจ้งผลนักศึกษายังไม่ทำงาน)');
   }
@@ -79,8 +86,15 @@ function checkAndSend() {
 
     // 3) แจ้งผลถึงนักศึกษา (มีเมื่อรัน student_result_emails.sql แล้ว)
     if (settings.student_notify_time !== undefined) {
+      // บอกหน้าเว็บว่า Apps Script เป็นเวอร์ชันที่รองรับการแจ้งผลนักศึกษาแล้ว
+      if (settings.student_script_version !== undefined && settings.student_script_version !== SCRIPT_VERSION) {
+        updateSettings_({ student_script_version: SCRIPT_VERSION });
+      }
       if (settings.student_preview_requested_at) {
         sendStudentPreview_(settings, now);
+      }
+      if (settings.student_test_run_requested_at) {
+        sendStudentTestRun_(settings, now);
       }
       const studentDue = settings.student_notify_enabled &&
         settings.student_last_notify_date !== today &&
@@ -424,7 +438,8 @@ function buildStudentEmail_(kind, info, fd, isChange, isPreview) {
   return { subject: subject, html: html, text: text };
 }
 
-function sendStudentResults_(settings, now, today) {
+/** รวบรวมรายชื่อที่ต้องแจ้งผลรอบนี้ (ใช้ทั้งรอบจริงและการทดลองส่ง) */
+function collectStudentQueue_(settings, now) {
   const since = settings.student_notify_since
     ? new Date(settings.student_notify_since)
     : new Date(now.getTime() - 24 * 60 * 60 * 1000);
@@ -435,37 +450,57 @@ function sendStudentResults_(settings, now, today) {
   });
   const handled = rows.length ? fetchHandledSignatures_(rows.map(r => r.id)) : {};
 
-  let sent = 0;
-  let failed = 0;
-  let pastInterview = 0;
-  let quotaLeftover = 0;
-  const noEmail = [];
-
+  const queue = [];
   rows.forEach(row => {
     const kind = resultKindOf_(row);
     const fd = row.form_data || {};
     const signature = resultSignature_(kind, fd);
     const done = handled[row.id] || [];
-    if (done.some(d => d.signature === signature)) return;
-
-    if (kind === 'interview') {
-      const at = parseInterviewAt_(fd.interviewDate);
-      if (at && at.getTime() < now.getTime()) { pastInterview++; return; }
-    }
+    if (done.some(d => d.signature === signature)) return; // ส่งแล้ว หรืออาจารย์กด "ไม่ต้องส่ง"
 
     const info = studentInfo_(row);
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(info.email)) { noEmail.push(info.name); return; }
-    if (MailApp.getRemainingDailyQuota() < 1) { quotaLeftover++; return; }
+    let state = 'will_send';
+    if (kind === 'interview') {
+      const at = parseInterviewAt_(fd.interviewDate);
+      if (at && at.getTime() < now.getTime()) state = 'past_interview';
+    }
+    if (state === 'will_send' && !isValidEmail_(info.email)) state = 'no_email';
 
-    const isChange = kind === 'interview' && done.some(d => d.kind === 'interview' && !d.skipped);
+    queue.push({
+      row: row,
+      kind: kind,
+      fd: fd,
+      signature: signature,
+      info: info,
+      state: state,
+      isChange: kind === 'interview' && done.some(d => d.kind === 'interview' && !d.skipped)
+    });
+  });
+  return { total: rows.length, queue: queue };
+}
+
+function isValidEmail_(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || '').trim());
+}
+
+function sendStudentResults_(settings, now, today) {
+  const collected = collectStudentQueue_(settings, now);
+  let sent = 0;
+  let failed = 0;
+  let quotaLeftover = 0;
+  const noEmail = collected.queue.filter(q => q.state === 'no_email').map(q => q.info.name);
+  const pastInterview = collected.queue.filter(q => q.state === 'past_interview').length;
+
+  collected.queue.filter(q => q.state === 'will_send').forEach(item => {
+    if (MailApp.getRemainingDailyQuota() < 1) { quotaLeftover++; return; }
     try {
-      const mail = buildStudentEmail_(kind, info, fd, isChange, false);
-      MailApp.sendEmail({ to: info.email, subject: mail.subject, htmlBody: mail.html, body: mail.text, name: SENDER_NAME });
-      recordResultEmail_(row, kind, signature, false);
+      const mail = buildStudentEmail_(item.kind, item.info, item.fd, item.isChange, false);
+      MailApp.sendEmail({ to: item.info.email, subject: mail.subject, htmlBody: mail.html, body: mail.text, name: SENDER_NAME });
+      recordResultEmail_(item.row, item.kind, item.signature, false);
       sent++;
     } catch (err) {
       failed++;
-      Logger.log('ส่งถึง ' + info.email + ' ไม่สำเร็จ: ' + err.message);
+      Logger.log('ส่งถึง ' + item.info.email + ' ไม่สำเร็จ: ' + err.message);
     }
   });
 
@@ -474,7 +509,7 @@ function sendStudentResults_(settings, now, today) {
   if (noEmail.length) parts.push('ไม่มีอีเมล ' + noEmail.length + ' คน (' + noEmail.slice(0, 5).join(', ') + (noEmail.length > 5 ? ' ...' : '') + ')');
   if (pastInterview) parts.push('ข้ามนัดที่เลยเวลาแล้ว ' + pastInterview + ' คน');
   if (quotaLeftover) parts.push('โควตาอีเมลวันนี้หมด ค้างไว้ส่งพรุ่งนี้ ' + quotaLeftover + ' คน');
-  if (failed) parts.push('ส่งไม่สำเร็จ ' + failed + ' คน (จะลองใหม่รอบถัดไป)');
+  if (failed) parts.push('ส่งไม่สำเร็จ ' + failed + ' คน');
   const status = parts.join(' · ');
 
   updateSettings_({
@@ -483,21 +518,28 @@ function sendStudentResults_(settings, now, today) {
     student_last_notify_status: status,
     last_run_at: now.toISOString()
   });
-  insertLog_('student', sent > 0, rows.length, sent, status);
+  insertLog_('student', sent > 0, collected.total, sent, status);
 }
 
-/** ปุ่ม "ส่งตัวอย่างถึงอาจารย์" ส่งอีเมลตัวอย่างทั้ง 2 แบบถึงผู้รับสรุปรายวัน */
+/** อีเมลปลายทางของการทดสอบ: ช่อง "อีเมลสำหรับทดสอบ" ถ้าไม่ได้ใส่ ใช้ผู้รับของสรุปรายวัน */
+function studentTestRecipients_(settings) {
+  const testEmail = String(settings.student_test_email || '').trim();
+  if (isValidEmail_(testEmail)) return [testEmail];
+  return cleanRecipients_(settings.recipients);
+}
+
+/** ปุ่ม "ส่งตัวอย่างอีเมล" ส่งอีเมลตัวอย่างทั้ง 2 แบบ (ข้อมูลสมมติ) ไปที่อีเมลทดสอบ */
 function sendStudentPreview_(settings, now) {
-  const recipients = cleanRecipients_(settings.recipients);
+  const recipients = studentTestRecipients_(settings);
   let status;
   let sent = false;
   if (recipients.length === 0) {
-    status = 'ส่งตัวอย่างไม่สำเร็จ: ยังไม่ได้ตั้งอีเมลผู้รับ (ช่องอีเมลผู้รับของสรุปรายวัน)';
+    status = 'ส่งตัวอย่างไม่สำเร็จ: ยังไม่ได้ใส่อีเมลสำหรับทดสอบ';
   } else {
     const info = { name: 'นายตัวอย่าง ทดสอบระบบ', studentId: '6604022630000', email: '', scholarship: 'ทุนช่วยเหลือนักศึกษาขาดแคลนทุนทรัพย์', trackingId: '69021001' };
     const sampleAt = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
     const fd = {
-      interviewDate: Utilities.formatDate(sampleAt, TZ, "yyyy-MM-dd") + 'T13:00',
+      interviewDate: Utilities.formatDate(sampleAt, TZ, 'yyyy-MM-dd') + 'T13:00',
       interviewLocation: 'ห้องประชุมภาควิชาคณิตศาสตร์',
       interviewNote: 'กรุณานำเอกสารตัวจริงมาด้วย'
     };
@@ -506,10 +548,51 @@ function sendStudentPreview_(settings, now) {
       MailApp.sendEmail({ to: recipients.join(','), subject: mail.subject, htmlBody: mail.html, body: mail.text, name: SENDER_NAME });
     });
     sent = true;
-    status = 'ส่งตัวอย่างอีเมลแจ้งผลถึงอาจารย์ ' + recipients.length + ' คนแล้ว';
+    status = 'ส่งตัวอย่างอีเมลแจ้งผล 2 ฉบับไปที่ ' + recipients.join(', ') + ' แล้ว';
   }
   updateSettings_({ student_preview_requested_at: null, student_last_notify_status: status, last_run_at: now.toISOString() });
   insertLog_('student_test', sent, 0, sent ? recipients.length : 0, status);
+}
+
+/**
+ * ปุ่ม "ทดลองส่งรายชื่อจริงไปที่อีเมลทดสอบ"
+ * ส่งอีเมลของนักศึกษาในคิวจริง (เนื้อหาจริง) แต่ส่งไปที่อีเมลทดสอบแทน ไม่ถึงนักศึกษา
+ * ไม่บันทึกว่าส่งแล้ว ดังนั้นรอบจริงยังส่งถึงนักศึกษาตามปกติ
+ */
+function sendStudentTestRun_(settings, now) {
+  const recipients = studentTestRecipients_(settings);
+  const MAX_TEST = 10;
+  let status;
+  let count = 0;
+  if (recipients.length === 0) {
+    status = 'ทดลองส่งไม่สำเร็จ: ยังไม่ได้ใส่อีเมลสำหรับทดสอบ';
+  } else {
+    const collected = collectStudentQueue_(settings, now);
+    const items = collected.queue.filter(q => q.state === 'will_send');
+    items.slice(0, MAX_TEST).forEach(item => {
+      const mail = buildStudentEmail_(item.kind, item.info, item.fd, item.isChange, false);
+      const banner =
+        '<p style="background:#fffbeb;border:1px solid #fde68a;padding:8px 12px;border-radius:8px;font-family:Tahoma,Arial,sans-serif">' +
+        'ทดลองส่ง: อีเมลจริงฉบับนี้จะส่งถึง <strong>' + esc_(item.info.email) + '</strong> ในรอบส่งจริง (ตอนนี้ยังไม่ได้ส่งถึงนักศึกษา)</p>';
+      MailApp.sendEmail({
+        to: recipients.join(','),
+        subject: '[ทดลองส่ง → ' + item.info.email + '] ' + mail.subject,
+        htmlBody: banner + mail.html,
+        body: '(ทดลองส่ง: ฉบับจริงจะส่งถึง ' + item.info.email + ')\n\n' + mail.text,
+        name: SENDER_NAME
+      });
+      count++;
+    });
+    if (items.length === 0) {
+      status = 'ทดลองส่ง: ตอนนี้ไม่มีรายชื่อในคิว จึงไม่ได้ส่ง (ลองกด "ส่งตัวอย่างอีเมล" แทน)';
+    } else {
+      status = 'ทดลองส่ง ' + count + ' ฉบับไปที่ ' + recipients.join(', ') +
+        (items.length > MAX_TEST ? ' (คิวมี ' + items.length + ' คน ทดลองส่งแค่ ' + MAX_TEST + ' คนแรก)' : '') +
+        ' · ยังไม่ได้ส่งถึงนักศึกษา';
+    }
+  }
+  updateSettings_({ student_test_run_requested_at: null, student_last_notify_status: status, last_run_at: now.toISOString() });
+  insertLog_('student_test', count > 0, 0, count, status);
 }
 
 /* ========================= ตัวช่วย ========================= */

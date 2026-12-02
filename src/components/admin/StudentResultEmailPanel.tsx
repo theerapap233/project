@@ -6,6 +6,7 @@ import {
   SentResultItem,
   StudentNotifySettings
 } from '../../services/studentResultEmailService';
+import { EMAIL_PATTERN } from '../../services/emailDigestService';
 import { formatInterviewDateTime } from '../../utils/interview';
 
 const TIME_OPTIONS = Array.from({ length: 48 }, (_, i) => {
@@ -78,6 +79,8 @@ export const StudentResultEmailPanel: React.FC = () => {
   const [notifyInterview, setNotifyInterview] = useState(true);
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [testEmail, setTestEmail] = useState('');
+  const [savingTestEmail, setSavingTestEmail] = useState(false);
 
   const load = useCallback(async (resetForm: boolean) => {
     const s = await studentResultEmailService.getSettings();
@@ -93,6 +96,7 @@ export const StudentResultEmailPanel: React.FC = () => {
       setSendTime(s.sendTime);
       setNotifyApproved(s.notifyApproved);
       setNotifyInterview(s.notifyInterview);
+      setTestEmail(s.testEmail);
     }
     const [q, r] = await Promise.all([
       studentResultEmailService.getQueue(s),
@@ -111,11 +115,17 @@ export const StudentResultEmailPanel: React.FC = () => {
     load(true);
   }, [load]);
 
+  const hasPendingRequest = !!(settings?.previewRequestedAt || settings?.testRunRequestedAt);
   useEffect(() => {
-    if (!settings?.previewRequestedAt) return;
-    const timer = window.setInterval(() => load(false), 30000);
+    if (!hasPendingRequest) return;
+    const timer = window.setInterval(() => load(false), 20000);
     return () => window.clearInterval(timer);
-  }, [settings?.previewRequestedAt, load]);
+  }, [hasPendingRequest, load]);
+
+  // คำขอที่ค้างนานเกิน 15 นาที = Apps Script ไม่ได้ประมวลผล
+  const pendingSince = settings?.previewRequestedAt || settings?.testRunRequestedAt || null;
+  const pendingMinutes = pendingSince ? Math.floor((Date.now() - new Date(pendingSince).getTime()) / 60000) : 0;
+  const requestStuck = hasPendingRequest && pendingMinutes >= 15;
 
   const isDirty =
     !!settings &&
@@ -154,13 +164,60 @@ export const StudentResultEmailPanel: React.FC = () => {
     }
   };
 
+  const testTarget = EMAIL_PATTERN.test(testEmail.trim()) ? testEmail.trim() : 'ผู้รับของสรุปรายวัน';
+
+  const handleSaveTestEmail = async () => {
+    const value = testEmail.trim();
+    if (value && !EMAIL_PATTERN.test(value)) {
+      showToast('รูปแบบอีเมลไม่ถูกต้อง', 'warning');
+      return;
+    }
+    setSavingTestEmail(true);
+    const ok = await studentResultEmailService.saveTestEmail(value);
+    setSavingTestEmail(false);
+    if (ok) {
+      showToast(value ? `ตั้งอีเมลทดสอบเป็น ${value} แล้ว` : 'ล้างอีเมลทดสอบแล้ว (จะใช้ผู้รับของสรุปรายวัน)', 'success');
+      load(false);
+    } else {
+      showToast('บันทึกอีเมลทดสอบไม่สำเร็จ', 'error');
+    }
+  };
+
+  const testEmailDirty = !!settings && testEmail.trim() !== settings.testEmail;
+
   const handlePreview = async () => {
+    if (testEmailDirty) {
+      showToast('กรุณากดบันทึกอีเมลทดสอบก่อน', 'warning');
+      return;
+    }
     const ok = await studentResultEmailService.requestPreview();
     if (ok) {
-      showToast('ส่งคำขอแล้ว อีเมลตัวอย่างจะถึงอาจารย์ (ผู้รับสรุปรายวัน) ภายในประมาณ 10 นาที', 'success');
+      showToast(`ส่งคำขอแล้ว อีเมลตัวอย่างจะไปที่ ${testTarget} ภายในประมาณ 10 นาที`, 'success');
       load(false);
     } else {
       showToast('ส่งคำขอไม่สำเร็จ', 'error');
+    }
+  };
+
+  const handleTestRun = async () => {
+    if (testEmailDirty) {
+      showToast('กรุณากดบันทึกอีเมลทดสอบก่อน', 'warning');
+      return;
+    }
+    const ok = await studentResultEmailService.requestTestRun();
+    if (ok) {
+      showToast(`ส่งคำขอแล้ว อีเมลของรายชื่อในคิวจะไปที่ ${testTarget} ภายในประมาณ 10 นาที (ไม่ถึงนักศึกษา)`, 'success');
+      load(false);
+    } else {
+      showToast('ส่งคำขอไม่สำเร็จ', 'error');
+    }
+  };
+
+  const handleCancelPending = async () => {
+    const ok = await studentResultEmailService.cancelPendingRequests(!!settings?.testColumnsReady);
+    if (ok) {
+      showToast('ยกเลิกคำขอที่ค้างอยู่แล้ว', 'info');
+      load(false);
     }
   };
 
@@ -295,9 +352,6 @@ export const StudentResultEmailPanel: React.FC = () => {
           <button type="button" className="btn btn-primary btn-sm" onClick={handleSave} disabled={saving || !isDirty}>
             {saving ? 'กำลังบันทึก...' : 'บันทึกการตั้งค่า'}
           </button>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={handlePreview} disabled={!!settings?.previewRequestedAt}>
-            {settings?.previewRequestedAt ? 'รอส่งตัวอย่าง...' : 'ส่งตัวอย่างอีเมลถึงอาจารย์'}
-          </button>
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => load(false)}>รีเฟรชรายชื่อ</button>
           {isDirty && <span style={{ fontSize: '0.8rem', color: '#b45309' }}>มีการแก้ไขที่ยังไม่ได้บันทึก</span>}
         </div>
@@ -311,6 +365,77 @@ export const StudentResultEmailPanel: React.FC = () => {
             <div style={hint}>ทำงานล่าสุด {thaiDateTime(settings?.lastNotifyAt || null)}</div>
             <div style={{ fontSize: '0.84rem', marginTop: 2 }}>{settings?.lastStatus || 'ยังไม่มีประวัติ'}</div>
           </div>
+        </div>
+      </div>
+
+      <div style={card}>
+        <h3 style={{ margin: '0 0 4px', fontSize: '1rem' }}>ทดสอบการส่งอีเมล</h3>
+        <p style={{ ...hint, marginTop: 0, marginBottom: 12 }}>
+          อีเมลทดสอบส่งไปที่อีเมลด้านล่างเท่านั้น ไม่ถึงนักศึกษา และไม่นับว่าแจ้งผลไปแล้ว
+        </p>
+
+        {!settings?.testColumnsReady && (
+          <div style={{ padding: '8px 12px', borderRadius: 8, background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', fontSize: '0.84rem', marginBottom: 12 }}>
+            ช่องอีเมลทดสอบยังใช้ไม่ได้ กรุณารัน <code>supabase/student_result_emails_test.sql</code> ใน Supabase แล้วรีเฟรชหน้านี้
+          </div>
+        )}
+
+        {settings?.testColumnsReady && !settings.scriptVersion && (
+          <div style={{ padding: '8px 12px', borderRadius: 8, background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', fontSize: '0.84rem', lineHeight: 1.6, marginBottom: 12 }}>
+            <strong>Apps Script ยังเป็นเวอร์ชันเก่า</strong> จึงยังไม่ส่งอีเมลแจ้งผลนักศึกษา
+            กรุณาวาง <code>apps-script/Code.gs</code> ตัวใหม่ทั้งไฟล์ใน Apps Script แล้วกดบันทึก
+            (ถ้าเพิ่งวางโค้ด รอไม่เกิน 10 นาทีแล้วกดรีเฟรชรายชื่อ)
+          </div>
+        )}
+
+        {requestStuck && (
+          <div style={{ padding: '8px 12px', borderRadius: 8, background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', fontSize: '0.84rem', lineHeight: 1.6, marginBottom: 12, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <span style={{ flex: '1 1 300px' }}>
+              คำขอค้างมา {pendingMinutes} นาทีแล้ว แปลว่า Apps Script ไม่ได้ทำงาน ตรวจว่าวาง Code.gs ตัวใหม่แล้ว และทริกเกอร์ทุก 10 นาทียังอยู่
+            </span>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={handleCancelPending}>ยกเลิกคำขอ</button>
+          </div>
+        )}
+
+        <label htmlFor="student-test-email" style={label}>อีเมลสำหรับทดสอบ</label>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <input
+            id="student-test-email"
+            type="email"
+            value={testEmail}
+            onChange={e => setTestEmail(e.target.value)}
+            placeholder="เช่น อีเมลของคุณเอง"
+            disabled={!settings?.testColumnsReady}
+            style={{ flex: '1 1 260px', padding: '9px 12px', borderRadius: 8, border: '1px solid var(--border-light, #cbd5e1)', fontFamily: 'inherit', fontSize: '0.92rem' }}
+          />
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={handleSaveTestEmail}
+            disabled={!settings?.testColumnsReady || savingTestEmail || !testEmailDirty}
+          >
+            {savingTestEmail ? 'กำลังบันทึก...' : 'บันทึกอีเมลทดสอบ'}
+          </button>
+        </div>
+        <div style={hint}>ถ้าไม่ใส่ ระบบส่งไปที่ผู้รับของสรุปรายวัน · ตอนนี้จะส่งไปที่: <strong>{testTarget}</strong></div>
+
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 14 }}>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={handlePreview} disabled={!!settings?.previewRequestedAt}>
+            {settings?.previewRequestedAt ? 'รอส่งตัวอย่าง...' : 'ส่งตัวอย่างอีเมล (ข้อมูลสมมติ)'}
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={handleTestRun}
+            disabled={!settings?.testColumnsReady || !!settings?.testRunRequestedAt || willSend.length === 0}
+            title={willSend.length === 0 ? 'ยังไม่มีรายชื่อในคิว' : undefined}
+          >
+            {settings?.testRunRequestedAt ? 'รอทดลองส่ง...' : `ทดลองส่งรายชื่อจริง (${Math.min(willSend.length, 10)} ฉบับ) ไปที่อีเมลทดสอบ`}
+          </button>
+        </div>
+        <div style={hint}>
+          อีเมลจะถึงภายในประมาณ 10 นาที (Apps Script ทำงานทุก 10 นาที) ถ้าไม่เจอให้ดูโฟลเดอร์ Spam
+          {' · '}ผลล่าสุด: {settings?.lastStatus || 'ยังไม่มี'}
         </div>
       </div>
 

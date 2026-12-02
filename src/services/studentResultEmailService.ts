@@ -13,6 +13,12 @@ export interface StudentNotifySettings {
   lastStatus: string | null;
   previewRequestedAt: string | null;
   lastRunAt: string | null;
+  /** false = ยังไม่ได้รัน supabase/student_result_emails_test.sql */
+  testColumnsReady: boolean;
+  testEmail: string;
+  testRunRequestedAt: string | null;
+  /** เวอร์ชันของ Apps Script ที่ทำงานล่าสุด (null = ยังเป็นสคริปต์เวอร์ชันเก่า) */
+  scriptVersion: string | null;
 }
 
 export type ResultKind = 'approved' | 'interview';
@@ -94,7 +100,20 @@ export const studentResultEmailService = {
       return null;
     }
     const row = data as Record<string, unknown>;
+
+    // ช่องทดสอบ (มีเมื่อรัน student_result_emails_test.sql แล้ว)
+    const test = await supabase
+      .from('email_digest_settings')
+      .select('student_test_email, student_test_run_requested_at, student_script_version')
+      .eq('id', 1)
+      .maybeSingle();
+    const testRow = (test.error ? null : test.data) as Record<string, unknown> | null;
+
     return {
+      testColumnsReady: !!testRow,
+      testEmail: String(testRow?.student_test_email || ''),
+      testRunRequestedAt: (testRow?.student_test_run_requested_at as string) || null,
+      scriptVersion: (testRow?.student_script_version as string) || null,
       enabled: Boolean(row.student_notify_enabled),
       sendTime: String(row.student_notify_time || '16:00'),
       notifyApproved: row.student_notify_approved !== false,
@@ -123,6 +142,32 @@ export const studentResultEmailService = {
     if (input.enabled && !wasEnabled) update.student_notify_since = new Date().toISOString();
     const { error } = await supabase.from('email_digest_settings').update(update).eq('id', 1);
     if (error) console.error('บันทึกการตั้งค่าแจ้งผลนักศึกษาไม่สำเร็จ:', error.message);
+    return !error;
+  },
+
+  async saveTestEmail(email: string): Promise<boolean> {
+    const { error } = await supabase
+      .from('email_digest_settings')
+      .update({ student_test_email: email.trim() || null, updated_at: new Date().toISOString() })
+      .eq('id', 1);
+    if (error) console.error('บันทึกอีเมลทดสอบไม่สำเร็จ:', error.message);
+    return !error;
+  },
+
+  /** ทดลองส่งอีเมลของคนในคิวจริงไปที่อีเมลทดสอบ (ไม่ถึงนักศึกษา และไม่นับว่าส่งแล้ว) */
+  async requestTestRun(): Promise<boolean> {
+    const { error } = await supabase
+      .from('email_digest_settings')
+      .update({ student_test_run_requested_at: new Date().toISOString() })
+      .eq('id', 1);
+    return !error;
+  },
+
+  /** ยกเลิกคำขอที่ค้างอยู่ (เช่น Apps Script ยังเป็นเวอร์ชันเก่าจึงไม่เคยประมวลผล) */
+  async cancelPendingRequests(includeTestRun: boolean): Promise<boolean> {
+    const update: Record<string, unknown> = { student_preview_requested_at: null };
+    if (includeTestRun) update.student_test_run_requested_at = null;
+    const { error } = await supabase.from('email_digest_settings').update(update).eq('id', 1);
     return !error;
   },
 
