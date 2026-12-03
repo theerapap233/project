@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { passwordResetService, type PasswordResetScope } from '../../services/passwordResetService';
 import { getStudentRegistrationError } from '../../utils/studentRegistrationValidation';
+import { DEPARTMENT_MAJOR_OPTIONS } from '../../utils/studentProfile';
 
 export const LoginModal: React.FC = () => {
   const {
@@ -49,6 +50,7 @@ export const LoginModal: React.FC = () => {
     name: '',
     email: '',
     phone: '',
+    major: '',
     password: '',
     confirmPassword: ''
   });
@@ -143,6 +145,7 @@ export const LoginModal: React.FC = () => {
         name: registerForm.name.trim(),
         email: registerForm.email.trim(),
         phone: registerForm.phone.trim(),
+        major: registerForm.major,
         password: registerForm.password
       });
 
@@ -579,6 +582,23 @@ export const LoginModal: React.FC = () => {
                         required
                       />
                     </div>
+                  </div>
+
+                  <div className="form-group">
+                    <label style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--navy-800)', marginBottom: 4, display: 'block' }}>
+                      สาขาวิชา <span style={{ color: 'red' }}>*</span>
+                    </label>
+                    <select
+                      className="form-input-light"
+                      value={registerForm.major}
+                      onChange={(e) => setRegisterForm({ ...registerForm, major: e.target.value })}
+                      required
+                    >
+                      <option value="">-- เลือกสาขาวิชา --</option>
+                      {DEPARTMENT_MAJOR_OPTIONS.map(option => (
+                        <option key={option} value={option}>{option}</option>
+                      ))}
+                    </select>
                   </div>
 
                   <div className="login-register-grid">

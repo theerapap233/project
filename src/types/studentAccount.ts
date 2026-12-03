@@ -27,7 +27,7 @@ export interface StudentRegistrationData {
   phone: string;
   // ข้อมูลเพิ่มเติม (ไม่บังคับตอนลงทะเบียน — กรอกภายหลังได้ที่เมนูโปรไฟล์)
   faculty?: string;
-  major?: string;
+  major: string;
   year?: string;
   gpax?: number;
   password: string;

@@ -852,12 +852,12 @@ export const Navbar: React.FC = () => {
                   <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)', gap: 12 }}>
                     <div className="staff-profile-edit-field">
                       <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--navy-800)', display: 'block', marginBottom: 4 }}>
-                        สาขาวิชา
+                        สาขาวิชา (แก้ไขไม่ได้หลังลงทะเบียน)
                       </label>
                       <select
                         className="form-input-light"
                         value={profileForm.major}
-                        onChange={(e) => setProfileForm(prev => ({ ...prev, major: e.target.value }))}
+                        disabled
                         required
                       >
                         {profileForm.major && !(DEPARTMENT_MAJOR_OPTIONS as readonly string[]).includes(profileForm.major) && (

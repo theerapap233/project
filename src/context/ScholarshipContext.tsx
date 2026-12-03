@@ -5,10 +5,10 @@ import { Announcement, FaqItem, DownloadDoc, SiteSettings, ToastMessage, ToastTy
 import { INITIAL_SCHOLARSHIPS } from '../data/scholarshipData';
 import { INITIAL_APPLICATIONS } from '../data/initialApplications';
 import { ANNOUNCEMENTS, FAQ_LIST, DOWNLOAD_FORMS } from '../data/staticContent';
+import { SITE_SETTINGS } from '../data/siteSettings';
 import { isSupabaseConfigured, supabase, testSupabaseConnection } from '../lib/supabase';
 import { scholarshipService } from '../services/scholarshipService';
 import { applicationService } from '../services/applicationService';
-import { settingsService, DEFAULT_SITE_SETTINGS } from '../services/settingsService';
 import { contentService } from '../services/contentService';
 import { studentAuthService } from '../services/studentAuthService';
 import { StudentAccount, StudentLoginLogInput, StudentPersonalInfo, StudentRegistrationData } from '../types/studentAccount';
@@ -172,7 +172,6 @@ const LOCAL_STORAGE_SCH_KEY = 'KMUTNB_SCH_SCHOLARSHIPS';
 const LOCAL_STORAGE_ANNOUNCEMENTS_KEY = 'KMUTNB_SCH_ANNOUNCEMENTS';
 const LOCAL_STORAGE_FAQS_KEY = 'KMUTNB_SCH_FAQS';
 const LOCAL_STORAGE_DOWNLOADS_KEY = 'KMUTNB_SCH_DOWNLOADS';
-const LOCAL_STORAGE_SETTINGS_KEY = 'KMUTNB_SCH_SETTINGS';
 const LOCAL_STORAGE_STAFF_CREDENTIALS_KEY = 'KMUTNB_SCH_STAFF_CREDENTIALS';
 const LOCAL_STORAGE_STUDENT_ACCOUNTS_KEY = 'KMUTNB_SCH_STUDENT_ACCOUNTS';
 
@@ -406,13 +405,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
     return DOWNLOAD_FORMS;
   });
 
-  const [siteSettings, setSiteSettings] = useState<SiteSettings>(() => {
-    const saved = localStorage.getItem(LOCAL_STORAGE_SETTINGS_KEY);
-    if (saved) {
-      try { return JSON.parse(saved); } catch (e) { console.error(e); }
-    }
-    return DEFAULT_SITE_SETTINGS;
-  });
+  const siteSettings = SITE_SETTINGS;
 
   // Supabase Connection State
   const [supabaseStatus, setSupabaseStatus] = useState<SupabaseConnectionStatus>(
@@ -524,10 +517,9 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
     setIsLoadingData(true);
     try {
-      const [schResult, appResult, settingsResult, accountResult, pdfResult] = await Promise.all([
+      const [schResult, appResult, accountResult, pdfResult] = await Promise.all([
         scholarshipService.getAllScholarships(),
         applicationService.getAllApplications(),
-        settingsService.getSiteSettings(),
         studentAuthService.getAccounts(),
         contentService.getPdfDocuments(),
       ]);
@@ -538,9 +530,6 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
       if (appResult.source === 'supabase') {
         // ระบบไม่เปลี่ยนสถานะเป็น "ไม่ผ่าน" อัตโนมัติ ให้อาจารย์เป็นผู้พิจารณาเอง
         setApplications(appResult.data);
-      }
-      if (settingsResult.source === 'supabase') {
-        setSiteSettings(settingsResult.data);
       }
       if (pdfResult.source === 'supabase') {
         setDownloads(pdfResult.data);
@@ -577,7 +566,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
     if (!isSupabaseConfigured()) return;
 
-    // Realtime listener สำหรับ scholarship_applications และ site_settings table
+    // Realtime listener สำหรับ scholarship_applications
     const channel = supabase
       .channel('schema-db-changes')
       .on(
@@ -587,18 +576,6 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
           console.log('Realtime change received from Supabase:', payload);
           // อัปเดตข้อมูลอัตโนมัติเมื่อมีการเปลี่ยนแปลงในฐานข้อมูล
           loadData();
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'site_settings' },
-        (payload) => {
-          console.log('Realtime site_settings change received from Supabase:', payload);
-          settingsService.getSiteSettings().then(res => {
-            if (res.source === 'supabase') {
-              setSiteSettings(res.data);
-            }
-          });
         }
       )
       .on(
@@ -641,9 +618,14 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const updateCurrentUser = (updates: Partial<UserProfile>) => {
     if (!currentUser) return;
 
+    if (currentUser.role === 'student' && updates.major !== undefined && updates.major !== currentUser.major) {
+      showToast('สาขาวิชาไม่สามารถเปลี่ยนได้หลังลงทะเบียน', 'warning');
+    }
+
     const updatedUser: UserProfile = {
       ...currentUser,
       ...updates,
+      major: currentUser.role === 'student' ? currentUser.major : updates.major ?? currentUser.major,
       role: updates.role ?? currentUser.role ?? 'admin'
     };
 
@@ -1258,10 +1240,6 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
   useEffect(() => {
     safeSetLocalStorage(LOCAL_STORAGE_DOWNLOADS_KEY, JSON.stringify(downloads));
   }, [downloads]);
-
-  useEffect(() => {
-    safeSetLocalStorage(LOCAL_STORAGE_SETTINGS_KEY, JSON.stringify(siteSettings));
-  }, [siteSettings]);
 
   // Website CMS Actions
   const addAnnouncement = (ann: Omit<Announcement, 'id'>) => {

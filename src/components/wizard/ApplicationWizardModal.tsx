@@ -3,20 +3,13 @@ import { Plus, Trash2 } from 'lucide-react';
 import { useScholarship } from '../../context/ScholarshipContext';
 import { Address, ApplicationFormData, UploadedFiles } from '../../types/application';
 import { formatThaiDate } from '../../utils/dateFormatter';
-import { calculateStudentYear, hasFilledPersonalInfo, normalizeMajorName, normalizePersonalInfo } from '../../utils/studentProfile';
+import { calculateStudentYear, DEPARTMENT_MAJOR_OPTIONS, hasFilledPersonalInfo, normalizeMajorName, normalizePersonalInfo } from '../../utils/studentProfile';
 import { ActivityListEditor, cleanActivityList } from './ActivityListEditor';
 
 const WIZARD_STEPS = [
   { id: 1, label: 'ข้อมูลนักศึกษา' },
   { id: 2, label: 'เหตุผล & กิจกรรม' },
   { id: 3, label: 'ยืนยันการสมัคร' }
-];
-
-const MAJOR_OPTIONS = [
-  'วท.บ. คณิตศาสตร์ประยุกต์ (MA) - โครงการปกติ',
-  'วท.บ. คณิตศาสตร์ประยุกต์ (MA) - โครงการสมทบพิเศษ',
-  'วท.บ. คณิตศาสตร์เชิงคอมพิวเตอร์ (MC) - โครงการปกติ',
-  'วท.บ. คณิตศาสตร์เชิงคอมพิวเตอร์ (MC) - โครงการสมทบพิเศษ'
 ];
 
 const emptyAddress = (): Address => ({
@@ -529,18 +522,18 @@ export const ApplicationWizardModal: React.FC = () => {
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                   <div className="form-group">
-                    <label className="sub-label">สาขาวิชา *</label>
+                    <label className="sub-label">สาขาวิชา (เลือกตอนลงทะเบียนและแก้ไขไม่ได้) *</label>
                     <select
                       className="form-input-light"
                       value={formData.major}
-                      onChange={(e) => updateField('major', e.target.value)}
+                      disabled
                       required
                     >
                       <option value="">-- เลือกสาขาวิชา --</option>
-                      {formData.major && !MAJOR_OPTIONS.includes(formData.major) && (
+                      {formData.major && !(DEPARTMENT_MAJOR_OPTIONS as readonly string[]).includes(formData.major) && (
                         <option value={formData.major}>{formData.major}</option>
                       )}
-                      {MAJOR_OPTIONS.map(option => (
+                      {DEPARTMENT_MAJOR_OPTIONS.map(option => (
                         <option key={option} value={option}>{option}</option>
                       ))}
                     </select>

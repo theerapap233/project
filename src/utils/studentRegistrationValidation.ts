@@ -1,8 +1,11 @@
+import { DEPARTMENT_MAJOR_OPTIONS } from './studentProfile';
+
 interface StudentRegistrationDetails {
   studentId: string;
   name: string;
   email: string;
   phone: string;
+  major: string;
 }
 
 const STUDENT_NAME_PREFIX =
@@ -18,9 +21,13 @@ export const getStudentRegistrationError = (
   const name = data.name.trim();
   const email = data.email.trim();
   const phone = data.phone.trim();
+  const major = data.major.trim();
 
   if (!/^\d{13}$/.test(studentId)) {
     return 'กรุณากรอกรหัสนักศึกษาเป็นตัวเลข 13 หลัก';
+  }
+  if (!(DEPARTMENT_MAJOR_OPTIONS as readonly string[]).includes(major)) {
+    return 'กรุณาเลือกสาขาวิชา';
   }
   if (!STUDENT_NAME_PREFIX.test(name)) {
     return 'กรุณากรอกชื่อ-นามสกุลพร้อมคำนำหน้า เช่น นายสมคิด มุ่งมั่นวิทยา';

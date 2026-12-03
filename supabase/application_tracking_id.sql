@@ -73,12 +73,6 @@ WITH legacy_prefixes AS (
     || lpad(
       COALESCE(
         NULLIF(regexp_replace(COALESCE(program.term, ''), '[^0-9]', '', 'g'), ''),
-        NULLIF((
-          SELECT regexp_replace(COALESCE(settings.semester, ''), '[^0-9]', '', 'g')
-          FROM public.site_settings AS settings
-          WHERE settings.setting_key = 'general'
-          LIMIT 1
-        ), ''),
         '1'
       ),
       2,
