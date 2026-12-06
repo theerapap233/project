@@ -81,9 +81,6 @@ export const StudentHistoryModal: React.FC<StudentHistoryModalProps> = ({
   return (
     <div
       className="modal-backdrop open"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
     >
       <div className="modal-card" role="dialog" aria-modal="true" aria-labelledby="student-history-title" style={{ maxWidth: 780 }}>
         <div className="modal-header">

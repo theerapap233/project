@@ -24,11 +24,6 @@ export const ScholarshipDetailModal: React.FC = () => {
   return (
     <div
       className="modal-backdrop open"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) {
-          closeScholarshipDetail();
-        }
-      }}
     >
       <div className="modal-card">
         <div className="modal-header">

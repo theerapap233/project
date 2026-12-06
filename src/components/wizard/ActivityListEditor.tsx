@@ -246,7 +246,6 @@ export const ActivityListEditor: React.FC<ActivityListEditorProps> = ({ value, o
           role="dialog"
           aria-modal="true"
           aria-label={`รูปกิจกรรม ${preview.title}`}
-          onClick={() => setPreview(null)}
           style={{ position: 'fixed', inset: 0, zIndex: 5000, background: 'rgba(15, 23, 42, 0.82)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 }}
         >
           <img

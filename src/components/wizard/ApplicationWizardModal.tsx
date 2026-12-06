@@ -3,7 +3,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import { useScholarship } from '../../context/ScholarshipContext';
 import { Address, ApplicationFormData, UploadedFiles } from '../../types/application';
 import { formatThaiDate } from '../../utils/dateFormatter';
-import { calculateStudentYear, DEPARTMENT_MAJOR_OPTIONS, hasFilledPersonalInfo, normalizeMajorName, normalizePersonalInfo } from '../../utils/studentProfile';
+import { calculateStudentYear, describeStudentYearBasis, DEPARTMENT_MAJOR_OPTIONS, hasFilledPersonalInfo, normalizeMajorName, normalizePersonalInfo } from '../../utils/studentProfile';
 import { ActivityListEditor, cleanActivityList } from './ActivityListEditor';
 
 const WIZARD_STEPS = [
@@ -337,11 +337,6 @@ export const ApplicationWizardModal: React.FC = () => {
   return (
     <div
       className="modal-backdrop open"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) {
-          closeApplicationModal();
-        }
-      }}
     >
       <div className="wizard-modal-card">
         <div className="wizard-modal-header" style={{ padding: '16px 24px' }}>
@@ -540,13 +535,19 @@ export const ApplicationWizardModal: React.FC = () => {
                   </div>
 
                   <div className="form-group">
-                    <label className="sub-label">ชั้นปี (คำนวณจากรหัสนักศึกษา)</label>
+                    <label className="sub-label">ชั้นปี (คำนวณอัตโนมัติ)</label>
                     <input
                       type="text"
                       className="form-input-light"
+                      aria-label="ชั้นปี (คำนวณอัตโนมัติจากรหัสนักศึกษา)"
                       value={calculateStudentYear(formData.studentId, formData.year)}
                       readOnly
+                      tabIndex={-1}
+                      style={{ background: '#f1f5f9', color: '#334155', fontWeight: 600, cursor: 'not-allowed' }}
                     />
+                    <div style={{ fontSize: '0.72rem', color: 'var(--text-muted, #64748b)', marginTop: 4 }}>
+                      {describeStudentYearBasis(formData.studentId)}
+                    </div>
                   </div>
 
                   <div className="form-group">

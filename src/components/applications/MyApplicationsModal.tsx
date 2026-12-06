@@ -299,9 +299,6 @@ export const MyApplicationsModal: React.FC = () => {
   return (
     <div
       className="modal-backdrop open"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) closeMyApplications();
-      }}
     >
       <div className="modal-card" role="dialog" aria-modal="true" aria-labelledby="my-apps-title" style={{ maxWidth: 760 }}>
         <div className="modal-header">

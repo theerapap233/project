@@ -25,7 +25,8 @@ import {
   MessageSquare,
   Sparkles,
   Upload,
-  RefreshCw
+  RefreshCw,
+  ShieldCheck
 } from 'lucide-react';
 import { useScholarship } from '../../context/ScholarshipContext';
 import { scholarshipService } from '../../services/scholarshipService';
@@ -33,6 +34,7 @@ import { scholarshipAiService } from '../../services/scholarshipAiService';
 import { DecisionPicker, type Decision } from './DecisionPicker';
 import { InterviewScheduleModal } from './InterviewScheduleModal';
 import { NewRoundModal, type NewRoundDetails } from './NewRoundModal';
+import { StaffAccountsPanel } from './StaffAccountsPanel';
 import { formatRoundKey, getApplicationRoundKey, getScholarshipRoundLabel } from '../../utils/scholarshipRound';
 import { formatInterviewDateTime, type InterviewDetails } from '../../utils/interview';
 import { StudentHistoryModal } from './StudentHistoryModal';
@@ -53,7 +55,7 @@ import {
   compareApplicationRecommendations
 } from '../../utils/applicationRecommendation';
 
-type AdminTab = 'applications' | 'scholarships' | 'news' | 'faq' | 'downloads' | 'ratings' | 'email';
+type AdminTab = 'applications' | 'scholarships' | 'news' | 'faq' | 'downloads' | 'ratings' | 'email' | 'accounts';
 type PrintListField = 'fullName' | 'studentId' | 'year' | 'scholarshipName';
 
 const PRINT_LIST_FIELDS: { key: PrintListField; label: string; heading: string }[] = [
@@ -71,7 +73,7 @@ const SCHOLARSHIP_YEAR_PRESETS = [
   { value: 'year-4', label: 'ปี 4', years: ['ปี 4'] }
 ];
 
-const ADMIN_TABS: readonly AdminTab[] = ['applications', 'scholarships', 'news', 'faq', 'downloads', 'ratings', 'email'];
+const ADMIN_TABS: readonly AdminTab[] = ['applications', 'scholarships', 'news', 'faq', 'downloads', 'ratings', 'email', 'accounts'];
 
 export const AdminSection: React.FC = () => {
   const { 
@@ -100,8 +102,14 @@ export const AdminSection: React.FC = () => {
     bulkUpdateApplicationStatus,
     bulkScheduleInterview,
     deleteApplication,
-    showToast
+    showToast,
+    currentUser,
+    isReadOnlyStaff
   } = useScholarship();
+
+  // อาจารย์ (viewer) ดูได้อย่างเดียว: เห็นแค่แท็บใบสมัคร ไม่มีปุ่มแก้ไข/ตั้งผล/ลบ
+  const isReadOnly = isReadOnlyStaff;
+  const isSystemAdmin = currentUser?.role === 'admin';
 
   const [activeTab, setActiveTab] = useState<AdminTab>(() => {
     const savedTab = localStorage.getItem('KMUTNB_ADMIN_ACTIVE_TAB');
@@ -111,6 +119,12 @@ export const AdminSection: React.FC = () => {
   useEffect(() => {
     localStorage.setItem('KMUTNB_ADMIN_ACTIVE_TAB', activeTab);
   }, [activeTab]);
+
+  // กันเปิดแท็บที่ไม่มีสิทธิ์ (เช่น แท็บที่จำไว้จากบัญชีก่อนหน้า)
+  useEffect(() => {
+    if (isReadOnly && activeTab !== 'applications') setActiveTab('applications');
+    else if (activeTab === 'accounts' && !isSystemAdmin) setActiveTab('applications');
+  }, [isReadOnly, isSystemAdmin, activeTab]);
 
   // Application Filter & Review states
   const [searchTerm, setSearchTerm] = useState('');
@@ -440,6 +454,7 @@ export const AdminSection: React.FC = () => {
 
   // อนุมัติ / ไม่ผ่าน ทั้งหมดที่เลือกไว้
   const handleBulkDecision = (decision: Decision) => {
+    if (isReadOnly) return;
     const targets = selectedAppsList;
     if (targets.length === 0) return;
     const label = decision === 'approved' ? 'ผ่าน (อนุมัติทุน)' : decision === 'rejected' ? 'ไม่ผ่าน' : decision === 'interview' ? 'รอสัมภาษณ์' : 'รอพิจารณา';
@@ -629,6 +644,7 @@ export const AdminSection: React.FC = () => {
 
   const handleSaveReview = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isReadOnly) return;
     if (!isEditMode) {
       setIsEditMode(true);
       return;
@@ -757,7 +773,10 @@ export const AdminSection: React.FC = () => {
   // เปลี่ยนผลพิจารณาจากเมนูในตาราง (อนุมัติ <-> ไม่ผ่าน) โดยเก็บคะแนน/วันสัมภาษณ์/บันทึกเดิมไว้
   // นัดสัมภาษณ์: เปิดหน้าต่างกรอกวัน เวลา สถานที่
   const [interviewModalApps, setInterviewModalApps] = useState<Application[]>([]);
-  const setInterviewApp = (app: Application | null) => setInterviewModalApps(app ? [app] : []);
+  const setInterviewApp = (app: Application | null) => {
+    if (isReadOnly && app) return;
+    setInterviewModalApps(app ? [app] : []);
+  };
   const handleSaveInterview = (apps: Application[], details: InterviewDetails) => {
     const when = `${details.date}T${details.time}`;
     const extra = { location: details.location, note: details.note };
@@ -782,7 +801,8 @@ export const AdminSection: React.FC = () => {
           e.stopPropagation();
           setInterviewApp(app);
         }}
-        title="แก้ไขนัดสัมภาษณ์"
+        disabled={isReadOnly}
+        title={isReadOnly ? 'นัดสัมภาษณ์' : 'แก้ไขนัดสัมภาษณ์'}
         style={{
           display: 'block',
           width: compact ? 'auto' : '100%',
@@ -807,6 +827,7 @@ export const AdminSection: React.FC = () => {
   };
 
   const handleSetDecision = (app: Application, decision: Decision) => {
+    if (isReadOnly) return;
     if (decision === 'interview') {
       setInterviewApp(app);
       return;
@@ -1390,6 +1411,8 @@ export const AdminSection: React.FC = () => {
             </span>
           </button>
 
+          {!isReadOnly && (
+          <>
           <button
             className="admin-tab-button"
             role="tab"
@@ -1607,6 +1630,37 @@ export const AdminSection: React.FC = () => {
             <Mail size={15} />
             <span>แจ้งเตือนอีเมล</span>
           </button>
+          </>
+          )}
+          {isSystemAdmin && (
+          <button
+            className="admin-tab-button"
+            role="tab"
+            aria-selected={activeTab === 'accounts'}
+            data-active={activeTab === 'accounts'}
+            onClick={() => setActiveTab('accounts')}
+            style={{
+              flex: 1,
+              padding: '8px 10px',
+              borderRadius: '8px',
+              border: 'none',
+              background: activeTab === 'accounts' ? 'var(--math-green, #077b38)' : 'transparent',
+              color: activeTab === 'accounts' ? 'white' : 'var(--navy-700, #334155)',
+              fontWeight: activeTab === 'accounts' ? 700 : 500,
+              fontSize: '0.84rem',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 6,
+              transition: 'all 0.2s',
+              whiteSpace: 'nowrap'
+            }}
+          >
+            <ShieldCheck size={15} />
+            <span>จัดการบัญชี</span>
+          </button>
+          )}
 
         </div>
 
@@ -1614,6 +1668,12 @@ export const AdminSection: React.FC = () => {
         {/* TAB 1: APPLICATIONS MANAGEMENT */}
         {activeTab === 'applications' && (
           <div className="admin-applications-minimal">
+            {isReadOnly && (
+              <div role="status" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', marginBottom: 14, borderRadius: 10, background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e3a8a', fontSize: '0.88rem' }}>
+                <Eye size={16} />
+                <span><strong>โหมดดูข้อมูลอย่างเดียว</strong> ดูใบสมัครและประวัตินักศึกษาได้ทุกคน พิมพ์ได้ แต่ตั้งผลหรือแก้ไขข้อมูลไม่ได้</span>
+              </div>
+            )}
             {/* KPI Grid */}
             <div className="admin-kpi-grid">
               {/* Card 1: ใบสมัครทั้งหมด */}
@@ -2162,6 +2222,8 @@ export const AdminSection: React.FC = () => {
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  {!isReadOnly && (
+                  <>
                   {/* ผ่าน / ไม่ผ่าน ทั้งหมดที่เลือก */}
                   <button
                     type="button"
@@ -2229,6 +2291,8 @@ export const AdminSection: React.FC = () => {
                   </button>
 
                   <span aria-hidden="true" style={{ width: 1, height: 24, background: 'rgba(7, 123, 56, 0.25)', margin: '0 2px' }} />
+                  </>
+                  )}
 
                   <button
                     type="button"
@@ -2381,6 +2445,7 @@ export const AdminSection: React.FC = () => {
                           >
                             <Eye size={15} strokeWidth={1.8} />
                           </button>
+                          {!isReadOnly && (
                           <button
                             type="button"
                             onClick={() => {
@@ -2394,8 +2459,10 @@ export const AdminSection: React.FC = () => {
                           >
                             <Trash2 size={14} strokeWidth={1.8} />
                           </button>
+                          )}
                           <div style={{ marginLeft: 'auto' }}>
                             <DecisionPicker
+                              readOnly={isReadOnly}
                               status={app.status}
                               applicantName={app.fullName}
                               onChange={(decision) => handleSetDecision(app, decision)}
@@ -2542,6 +2609,7 @@ export const AdminSection: React.FC = () => {
                                 <Eye size={15} strokeWidth={1.8} />
                               </button>
                               {/* ปุ่มลบใบสมัคร */}
+                              {!isReadOnly && (
                               <button 
                                 type="button"
                                 onClick={() => {
@@ -2574,9 +2642,11 @@ export const AdminSection: React.FC = () => {
                               >
                                 <Trash2 size={14} strokeWidth={1.8} />
                               </button>
+                              )}
 
                               {/* เลือกผลพิจารณา: อนุมัติ / ไม่ผ่าน (สลับไปมาได้) */}
                               <DecisionPicker
+                              readOnly={isReadOnly}
                                 status={app.status}
                                 applicantName={app.fullName}
                                 onChange={(decision) => handleSetDecision(app, decision)}
@@ -3260,6 +3330,8 @@ export const AdminSection: React.FC = () => {
         )}
 
         {/* TAB 7: EMAIL DIGEST SETTINGS */}
+        {activeTab === 'accounts' && isSystemAdmin && <StaffAccountsPanel />}
+
         {activeTab === 'email' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
             <EmailDigestSettingsPanel />
@@ -3639,6 +3711,7 @@ export const AdminSection: React.FC = () => {
                   </span>
                   <select
                     value={reviewStatus}
+                    disabled={isReadOnly}
                     onChange={(e) => setReviewStatus(e.target.value as ApplicationStatus)}
                     style={{
                       fontSize: '0.8rem',
@@ -3701,6 +3774,7 @@ export const AdminSection: React.FC = () => {
                   <span>พิมพ์ใบสมัคร</span>
                 </button>
 
+                {!isReadOnly && (
                 <button
                   type="button"
                   onClick={() => setIsEditMode(!isEditMode)}
@@ -3723,6 +3797,7 @@ export const AdminSection: React.FC = () => {
                   <Pencil size={14} />
                   <span>{isEditMode ? 'กำลังแก้ไข' : 'แก้ไข'}</span>
                 </button>
+                )}
 
                 <button 
                   type="button"
@@ -4571,6 +4646,7 @@ export const AdminSection: React.FC = () => {
                 justifyContent: 'space-between',
                 gap: 12
               }}>
+                {!isReadOnly && (
                 <button
                   type="button"
                   onClick={handleDeleteCurrentApp}
@@ -4593,6 +4669,7 @@ export const AdminSection: React.FC = () => {
                   <Trash2 size={14} />
                   <span>ลบใบสมัครนี้</span>
                 </button>
+                )}
 
                 <div style={{ display: 'flex', gap: 10 }}>
                   <button
@@ -4609,6 +4686,7 @@ export const AdminSection: React.FC = () => {
                   >
                     {isEditMode ? 'ยกเลิก' : 'ปิด'}
                   </button>
+                  {!isReadOnly && (
                   <button
                     type="submit"
                     className="btn btn-primary"
@@ -4625,6 +4703,7 @@ export const AdminSection: React.FC = () => {
                     <Check size={16} strokeWidth={2.2} />
                     <span>บันทึก</span>
                   </button>
+                  )}
                 </div>
               </div>
             </form>
@@ -4829,7 +4908,7 @@ export const AdminSection: React.FC = () => {
                       type="number" 
                       className="form-input-light" 
                       min="1"
-                      max="100"
+                      max="200"
                       value={schSlots}
                       onChange={(e) => setSchSlots(Number(e.target.value))}
                       required

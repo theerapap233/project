@@ -8,6 +8,8 @@ interface DecisionPickerProps {
   status: ApplicationStatus;
   onChange: (decision: Decision) => void;
   applicantName?: string;
+  /** แสดงเป็นป้ายสถานะเฉย ๆ (บัญชีอาจารย์ที่ดูได้อย่างเดียว) */
+  readOnly?: boolean;
 }
 
 const OPTIONS: { value: Decision; label: string; icon: string; color: string; bg: string; border: string }[] = [
@@ -23,7 +25,7 @@ const MENU_WIDTH = 180;
  * ปุ่มเลือกผลพิจารณาแบบเมนู (อนุมัติ / ไม่ผ่าน) มีจุดบอกตัวเลือกปัจจุบัน
  * เมนูถูก render ผ่าน portal เพราะตารางใบสมัครมี overflow: hidden
  */
-export const DecisionPicker: React.FC<DecisionPickerProps> = ({ status, onChange, applicantName }) => {
+export const DecisionPicker: React.FC<DecisionPickerProps> = ({ status, onChange, applicantName, readOnly = false }) => {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -91,6 +93,19 @@ export const DecisionPicker: React.FC<DecisionPickerProps> = ({ status, onChange
         background: 'var(--surface-card, #ffffff)',
         color: 'var(--navy-800, #1e293b)'
       };
+
+  if (readOnly) {
+    const meta = current || OPTIONS[0];
+    return (
+      <span
+        title={`ผลพิจารณา: ${meta.label}`}
+        style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: 8, border: `1px solid ${meta.border}`, background: meta.bg, color: meta.color, fontWeight: 700, fontSize: '0.82rem', whiteSpace: 'nowrap' }}
+      >
+        <span aria-hidden="true">{meta.icon}</span>
+        {meta.label}
+      </span>
+    );
+  }
 
   return (
     <>

@@ -143,13 +143,29 @@ export const calculateStudentYear = (
 };
 
 /**
+ * ข้อความอธิบายที่มาของชั้นปี เช่น "รหัสขึ้นต้น 66 = เข้าศึกษาปี 2566 · ปีการศึกษาปัจจุบัน 2569"
+ * ใช้คำนวณแบบเดียวกับ calculateStudentYear
+ */
+export const describeStudentYearBasis = (studentId?: string | null): string => {
+  const digits = String(studentId || '').replace(/\D/g, '');
+  if (digits.length < 2) return 'คำนวณอัตโนมัติจากรหัสนักศึกษา';
+  const short = parseInt(digits.slice(0, 2), 10);
+  if (isNaN(short)) return 'คำนวณอัตโนมัติจากรหัสนักศึกษา';
+  const entryYearBE = short < 50 ? 2600 + short : 2500 + short;
+  const now = new Date();
+  const yearBE = now.getFullYear() + 543;
+  const academicYearBE = now.getMonth() + 1 >= 6 ? yearBE : yearBE - 1;
+  return `รหัสขึ้นต้น ${digits.slice(0, 2)} = เข้าศึกษาปี ${entryYearBE} · ปีการศึกษาปัจจุบัน ${academicYearBE}`;
+};
+
+/**
  * สาขาวิชาของภาควิชาคณิตศาสตร์ (เฉพาะ MA และ MC โดยมีโครงการปกติและสมทบพิเศษ)
  */
 export const DEPARTMENT_MAJOR_OPTIONS = [
-  'วท.บ. คณิตศาสตร์ประยุกต์ (MA) - โครงการปกติ',
-  'วท.บ. คณิตศาสตร์ประยุกต์ (MA) - โครงการสมทบพิเศษ',
-  'วท.บ. คณิตศาสตร์เชิงคอมพิวเตอร์ (MC) - โครงการปกติ',
-  'วท.บ. คณิตศาสตร์เชิงคอมพิวเตอร์ (MC) - โครงการสมทบพิเศษ'
+  'คณิตศาสตร์ประยุกต์ (MA) - โครงการปกติ',
+  'คณิตศาสตร์ประยุกต์ (MA) - โครงการสมทบพิเศษ',
+  'คณิตศาสตร์เชิงคอมพิวเตอร์ (MC) - โครงการปกติ',
+  'คณิตศาสตร์เชิงคอมพิวเตอร์ (MC) - โครงการสมทบพิเศษ'
 ] as const;
 
 export type DepartmentMajor = (typeof DEPARTMENT_MAJOR_OPTIONS)[number];

@@ -85,9 +85,6 @@ export const InterviewScheduleModal: React.FC<InterviewScheduleModalProps> = ({ 
     <div
       className="modal-backdrop open"
       style={{ zIndex: 2600 }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
     >
       <form
         className="modal-card"

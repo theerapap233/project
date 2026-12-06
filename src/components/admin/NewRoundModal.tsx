@@ -122,9 +122,6 @@ export const NewRoundModal: React.FC<NewRoundModalProps> = ({ scholarship, appli
     <div
       className="modal-backdrop open"
       style={{ zIndex: 2600 }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !saving) onClose();
-      }}
     >
       <form
         className="modal-card"

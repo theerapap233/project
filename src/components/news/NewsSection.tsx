@@ -84,11 +84,6 @@ export const NewsSection: React.FC = () => {
         {selectedNews && (
           <div
             className="modal-backdrop open"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) {
-                handleCloseNews();
-              }
-            }}
           >
             <div className="modal-card">
               <div className="modal-header">

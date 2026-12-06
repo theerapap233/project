@@ -34,8 +34,19 @@ export interface UserProfile {
   avatarUrl?: string | null;
   /** ข้อมูลส่วนตัวเชิงลึก (ที่อยู่ ครอบครัว เงินทุน กิจกรรม) กรอกในเมนูโปรไฟล์ */
   personalInfo?: StudentPersonalInfo;
-  role?: 'admin' | 'officer' | 'student';
+  role?: 'admin' | 'officer' | 'viewer' | 'student';
 }
+
+/** บทบาทเจ้าหน้าที่ในตาราง staff_roles → บทบาทในเว็บ (null = ไม่ใช่บัญชีเจ้าหน้าที่ที่ใช้งานได้) */
+export const mapStaffRole = (roleName: unknown): 'admin' | 'officer' | 'viewer' | null =>
+  roleName === 'admin' ? 'admin'
+    : roleName === 'committee' ? 'officer'
+      : roleName === 'viewer' ? 'viewer'
+        : null;
+
+/** เป็นบัญชีเจ้าหน้าที่ (เข้า Staff Portal ได้) หรือไม่ */
+export const isStaffRole = (role?: string | null): boolean =>
+  role === 'admin' || role === 'officer' || role === 'viewer';
 
 interface StoredStaffCredentials {
   email: string;
@@ -51,6 +62,8 @@ interface ScholarshipContextType {
   scholarships: Scholarship[];
   applications: Application[];
   isAdminActive: boolean;
+  /** บัญชีอาจารย์แบบดูข้อมูลอย่างเดียว (role viewer) */
+  isReadOnlyStaff: boolean;
   selectedScholarshipForDetail: Scholarship | null;
   selectedScholarshipIdForApply: string | null;
   isDetailModalOpen: boolean;
@@ -329,7 +342,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
           : parsed;
         if (
           isSupabaseConfigured() &&
-          (normalized.role === 'admin' || normalized.role === 'officer')
+          isStaffRole(normalized.role)
         ) {
           return null;
         }
@@ -349,7 +362,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
       const saved = localStorage.getItem('KMUTNB_SCH_USER');
       if (!saved) return false;
       const user = JSON.parse(saved) as UserProfile;
-      return user.role === 'admin' || user.role === 'officer';
+      return isStaffRole(user.role);
     } catch {
       return false;
     }
@@ -361,7 +374,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
     if (saved) {
       try {
         const u = JSON.parse(saved);
-        return u.role === 'admin' || u.role === 'officer' || u.studentId?.toLowerCase().includes('admin');
+        return isStaffRole(u.role) || u.studentId?.toLowerCase().includes('admin');
       } catch (e) { console.error(e); }
     }
     return false;
@@ -441,7 +454,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
       return;
     }
 
-    if (savedUser.role !== 'admin' && savedUser.role !== 'officer') return;
+    if (!isStaffRole(savedUser.role)) return;
 
     const email = savedUser.email?.trim().toLowerCase();
     if (!email) {
@@ -466,7 +479,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
         if (
           !data ||
           !role ||
-          (role.role_name !== 'admin' && role.role_name !== 'committee')
+          !mapStaffRole(role.role_name)
         ) {
           localStorage.removeItem('KMUTNB_SCH_USER');
           return;
@@ -484,7 +497,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
             ? data.position
             : typeof role.role_title === 'string' ? role.role_title : 'เจ้าหน้าที่',
           avatarUrl: typeof data.avatar_url === 'string' ? data.avatar_url : null,
-          role: role.role_name === 'admin' ? 'admin' : 'officer'
+          role: mapStaffRole(role.role_name) || 'officer'
         };
 
         setCurrentUser(user);
@@ -1130,7 +1143,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
         typeof data.name !== 'string' ||
         typeof data.email !== 'string' ||
         !role ||
-        (role.role_name !== 'admin' && role.role_name !== 'committee')
+        !mapStaffRole(role.role_name)
       ) {
         return {
           success: false,
@@ -1148,7 +1161,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
           ? data.position
           : typeof role.role_title === 'string' ? role.role_title : 'เจ้าหน้าที่',
         avatarUrl: typeof data.avatar_url === 'string' ? data.avatar_url : null,
-        role: role.role_name === 'admin' ? 'admin' : 'officer'
+        role: mapStaffRole(role.role_name) || 'officer'
       };
 
       setCurrentUser(user);
@@ -1242,7 +1255,16 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
   }, [downloads]);
 
   // Website CMS Actions
+  // บัญชีอาจารย์ (viewer) ดูข้อมูลได้อย่างเดียว: กันการแก้ไขทุกอย่างอีกชั้นนอกจากการซ่อนปุ่ม
+  const isReadOnlyStaff = currentUser?.role === 'viewer';
+  const denyReadOnly = (): boolean => {
+    if (currentUser?.role !== 'viewer') return false;
+    showToast('บัญชีอาจารย์ดูข้อมูลได้อย่างเดียว ไม่สามารถแก้ไขได้', 'warning');
+    return true;
+  };
+
   const addAnnouncement = (ann: Omit<Announcement, 'id'>) => {
+    if (denyReadOnly()) return;
     const newAnn: Announcement = { ...ann, id: `ann-${Date.now()}` };
     setAnnouncements(prev => [newAnn, ...prev]);
 
@@ -1257,6 +1279,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const updateAnnouncement = (id: string, updated: Partial<Announcement>) => {
+    if (denyReadOnly()) return;
     setAnnouncements(prev => prev.map(a => a.id === id ? { ...a, ...updated } : a));
 
     if (isSupabaseConfigured()) {
@@ -1270,6 +1293,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const deleteAnnouncement = (id: string) => {
+    if (denyReadOnly()) return;
     setAnnouncements(prev => prev.filter(a => a.id !== id));
 
     if (isSupabaseConfigured()) {
@@ -1283,21 +1307,25 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const addFaq = (faq: FaqItem) => {
+    if (denyReadOnly()) return;
     setFaqs(prev => [...prev, faq]);
     showToast('เพิ่มคำถามที่พบบ่อยสำเร็จ', 'success');
   };
 
   const updateFaq = (index: number, updated: FaqItem) => {
+    if (denyReadOnly()) return;
     setFaqs(prev => prev.map((f, i) => i === index ? updated : f));
     showToast('แก้ไขคำถามที่พบบ่อยสำเร็จ', 'success');
   };
 
   const deleteFaq = (index: number) => {
+    if (denyReadOnly()) return;
     setFaqs(prev => prev.filter((_, i) => i !== index));
     showToast('ลบคำถามที่พบบ่อยเรียบร้อยแล้ว', 'info');
   };
 
   const addDownload = (doc: Omit<DownloadDoc, 'id'>) => {
+    if (denyReadOnly()) return;
     if (isSupabaseConfigured()) {
       contentService.createPdfDocument(doc).then(res => {
         if (res.ok && res.data) {
@@ -1315,6 +1343,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const deleteDownload = (id: string) => {
+    if (denyReadOnly()) return;
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
     if (isSupabaseConfigured() && isUuid) {
       contentService.deletePdfDocument(id).then(ok => {
@@ -1332,6 +1361,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const updateDownload = (id: string, updated: Partial<DownloadDoc>) => {
+    if (denyReadOnly()) return;
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
     if (isSupabaseConfigured() && isUuid) {
       contentService.updatePdfDocument(id, updated).then(ok => {
@@ -1349,6 +1379,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const updateScholarship = async (id: string, data: Partial<Scholarship>): Promise<boolean> => {
+    if (denyReadOnly()) return false;
     if (isSupabaseConfigured()) {
       const saved = await scholarshipService.updateScholarship(id, data);
       if (!saved) {
@@ -1365,6 +1396,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const updateScholarshipDates = async (ids: string[], startDate: string, deadline: string): Promise<boolean> => {
+    if (denyReadOnly()) return false;
     if (ids.length === 0) return false;
 
     if (isSupabaseConfigured()) {
@@ -1383,6 +1415,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const updateScholarshipTerms = async (ids: string[], term: string): Promise<boolean> => {
+    if (denyReadOnly()) return false;
     if (ids.length === 0) return false;
 
     if (isSupabaseConfigured()) {
@@ -1401,6 +1434,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const deleteScholarship = (id: string) => {
+    if (denyReadOnly()) return;
     setScholarships(prev => prev.filter(s => s.id !== id));
     
     if (isSupabaseConfigured()) {
@@ -1417,7 +1451,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
     if (
       id === 'adminSection' &&
       !isAdminActive &&
-      (currentUser?.role === 'admin' || currentUser?.role === 'officer')
+      isStaffRole(currentUser?.role)
     ) {
       setIsAdminActive(true);
     }
@@ -1626,6 +1660,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
     notes: string,
     interviewDetails?: { location: string; note: string }
   ) => {
+    if (denyReadOnly()) return;
     // อัปเดต Local State
     setApplications(prev => prev.map(app => {
       if (app.trackingId === trackingId) {
@@ -1668,6 +1703,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   // เปลี่ยนสถานะหลายใบสมัครพร้อมกัน (เก็บคะแนน วันสัมภาษณ์ และบันทึกกรรมการเดิมไว้) แจ้งผลครั้งเดียว
   const bulkUpdateApplicationStatus = (trackingIds: string[], status: ApplicationStatus) => {
+    if (denyReadOnly()) return;
     const ids = new Set(trackingIds);
     const targets = applications.filter(a => ids.has(a.trackingId) && a.status !== status);
     const label = status === 'approved' ? 'อนุมัติทุน' : status === 'rejected' ? 'ไม่ผ่านการพิจารณา' : status === 'interview' ? 'รอสัมภาษณ์' : 'รอตรวจสอบ';
@@ -1703,6 +1739,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
     interviewDate: string,
     details: { location: string; note: string }
   ) => {
+    if (denyReadOnly()) return;
     const ids = new Set(trackingIds);
     const targets = applications.filter(a => ids.has(a.trackingId));
     if (targets.length === 0) return;
@@ -1740,6 +1777,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const updateApplicationDetails = (application: Application) => {
+    if (denyReadOnly()) return;
     setApplications(prev => prev.map(current =>
       current.trackingId === application.trackingId ? application : current
     ));
@@ -1757,6 +1795,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const deleteApplication = (trackingId: string) => {
+    if (denyReadOnly()) return;
     setApplications(prev => prev.filter(app => app.trackingId !== trackingId));
 
     if (isSupabaseConfigured()) {
@@ -1770,6 +1809,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const quickApprove = (trackingId: string) => {
+    if (denyReadOnly()) return;
     const target = applications.find(a => a.trackingId === trackingId);
     if (!target) return;
 
@@ -1819,6 +1859,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
       pdfName?: string;
     }
   ) => {
+    if (denyReadOnly()) return;
     const scope = criteria?.scope ?? 'internal';
     const newSch: Scholarship = {
       id: `sch-${Date.now()}`,
@@ -1925,6 +1966,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
         scholarships,
         applications,
         isAdminActive,
+        isReadOnlyStaff,
         selectedScholarshipForDetail,
         selectedScholarshipIdForApply,
         isDetailModalOpen,
@@ -1939,7 +1981,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
         isRestoringStaffSession,
         hasStaffCredentials: Boolean(
           staffCredentials ||
-          (isSupabaseConfigured() && (currentUser?.role === 'admin' || currentUser?.role === 'officer'))
+          (isSupabaseConfigured() && isStaffRole(currentUser?.role))
         ),
         isLoginModalOpen,
         isLogoutModalOpen,

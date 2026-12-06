@@ -8,7 +8,7 @@ export const LogoutModal: React.FC = () => {
   if (!isLogoutModalOpen) return null;
 
   return (
-    <div className="modal-backdrop open" onClick={closeLogoutModal}>
+    <div className="modal-backdrop open">
       <div 
         className="modal-card" 
         onClick={(e) => e.stopPropagation()} 

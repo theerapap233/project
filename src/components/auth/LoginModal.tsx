@@ -276,7 +276,7 @@ export const LoginModal: React.FC = () => {
 
   return (
     <>
-      <div className="modal-backdrop open" onClick={closeLoginModal}>
+      <div className="modal-backdrop open">
         <div
           className="modal-card login-modal-card"
           onClick={(e) => e.stopPropagation()}
@@ -849,7 +849,6 @@ export const LoginModal: React.FC = () => {
         <div
           className="modal-backdrop open"
           style={{ zIndex: 2000 }}
-          onClick={closePasswordReset}
         >
           <div
             className="modal-card"

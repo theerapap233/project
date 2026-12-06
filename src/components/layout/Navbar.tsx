@@ -4,6 +4,7 @@ import { useScholarship } from '../../context/ScholarshipContext';
 import { StudentPersonalInfoForm } from '../profile/StudentPersonalInfoForm';
 import {
   calculateStudentYear,
+  describeStudentYearBasis,
   createEmptyPersonalInfo,
   DEPARTMENT_MAJOR_OPTIONS,
   formatMajorShortName,
@@ -636,132 +637,173 @@ export const Navbar: React.FC = () => {
                 </button>
               </header>
 
-              <form className="account-page-profile-form" onSubmit={handleSaveProfile}>
-                <div className="staff-profile-photo-editor staff-profile-photo-centered">
-                  <div className="staff-profile-avatar-wrap">
-                    <div className="staff-profile-photo-preview">
-                      {profileForm.avatarUrl ? <img src={profileForm.avatarUrl} alt="รูปโปรไฟล์" /> : staffInitials}
+              <div className="acct-stack">
+                {/* การ์ดที่ 1: ข้อมูลโปรไฟล์ */}
+                <form className="acct-card" onSubmit={handleSaveProfile}>
+                  <div className="acct-identity-row">
+                    <div className="acct-avatar">
+                      <div className="acct-avatar-image">
+                        {profileForm.avatarUrl ? <img src={profileForm.avatarUrl} alt="รูปโปรไฟล์" /> : staffInitials}
+                      </div>
+                      <label className="acct-avatar-btn" htmlFor="staff-profile-photo" title="เปลี่ยนรูปโปรไฟล์" aria-label="เปลี่ยนรูปโปรไฟล์">
+                        <Camera size={15} />
+                      </label>
+                      <input id="staff-profile-photo" className="staff-profile-file-input" type="file" accept="image/*" onChange={handleProfileImageChange} aria-label="เลือกรูปโปรไฟล์" />
                     </div>
-                    <label className="staff-profile-photo-upload" htmlFor="staff-profile-photo" title="เปลี่ยนรูปโปรไฟล์" aria-label="เปลี่ยนรูปโปรไฟล์">
-                      <Camera size={16} />
-                    </label>
+                    <div className="acct-identity">
+                      <strong>{profileForm.name || currentUser.name}</strong>
+                      <span className="acct-identity-email">{profileForm.email || currentUser.email}</span>
+                      <span className={`acct-role-chip acct-role-${currentUser.role || 'officer'}`}>
+                        <ShieldCheck size={14} aria-hidden="true" />
+                        {currentUser.role === 'admin' ? 'ผู้ดูแลระบบสูงสุด' : currentUser.role === 'viewer' ? 'อาจารย์ (ดูอย่างเดียว)' : 'กรรมการพิจารณาทุน'}
+                      </span>
+                    </div>
                     {profileForm.avatarUrl && (
-                      <button type="button" className="staff-profile-photo-remove-icon" onClick={() => setProfileForm(prev => ({ ...prev, avatarUrl: '' }))} aria-label="ลบรูปโปรไฟล์" title="ลบรูปโปรไฟล์">
+                      <button
+                        type="button"
+                        className="acct-link-danger"
+                        onClick={() => setProfileForm(prev => ({ ...prev, avatarUrl: '' }))}
+                      >
                         <Trash2 size={14} />
+                        ลบรูป
                       </button>
                     )}
                   </div>
-                  <input id="staff-profile-photo" className="staff-profile-file-input" type="file" accept="image/*" onChange={handleProfileImageChange} aria-label="เลือกรูปโปรไฟล์" />
-                </div>
 
-                <div className="staff-profile-edit-fields staff-profile-staff-fields">
-                  <div className="staff-profile-edit-field">
-                    <label htmlFor="staff-profile-name">ชื่อ-นามสกุล</label>
-                    <div className="staff-profile-input-wrap">
-                      <UserRound size={17} aria-hidden="true" />
-                      <input
-                        id="staff-profile-name"
-                        className="form-input-light"
-                        value={profileForm.name}
-                        onChange={(e) => setProfileForm(prev => ({ ...prev, name: e.target.value }))}
-                        placeholder="ชื่อ-นามสกุล"
-                        required
-                      />
+                  <div className="acct-card-title">
+                    <span className="acct-card-icon"><UserRound size={17} /></span>
+                    <div>
+                      <strong>ข้อมูลโปรไฟล์</strong>
+                      <span>ชื่อและตำแหน่งจะแสดงในระบบ อีเมลใช้สำหรับเข้าสู่ระบบ</span>
                     </div>
                   </div>
 
-                  <div className="staff-profile-edit-field">
-                    <label>สิทธิ์การใช้งาน</label>
-                    <div className="staff-profile-role-badge">
-                      <ShieldCheck size={17} aria-hidden="true" />
-                      {currentUser.role === 'admin' ? 'ผู้ดูแลระบบสูงสุด' : 'เจ้าหน้าที่'}
-                    </div>
-                  </div>
-
-                  <div className="staff-profile-edit-field">
-                    <label htmlFor="staff-profile-email">อีเมล</label>
-                    <div className="staff-profile-input-wrap">
-                      <Mail size={17} aria-hidden="true" />
-                      <input
-                        id="staff-profile-email"
-                        type="email"
-                        className="form-input-light"
-                        value={profileForm.email}
-                        onChange={(e) => setProfileForm(prev => ({ ...prev, email: e.target.value }))}
-                        placeholder="อีเมล"
-                        required
-                      />
-                    </div>
-                  </div>
-
-                  <div className="staff-profile-edit-field">
-                    <label htmlFor="staff-profile-position">ตำแหน่ง</label>
-                    <div className="staff-profile-input-wrap">
-                      <BriefcaseBusiness size={17} aria-hidden="true" />
-                      <input
-                        id="staff-profile-position"
-                        className="form-input-light"
-                        value={profileForm.position}
-                        onChange={(e) => setProfileForm(prev => ({ ...prev, position: e.target.value }))}
-                        placeholder="ตำแหน่ง"
-                        required
-                      />
-                    </div>
-                  </div>
-
-                  <section className="staff-profile-password-section account-page-password-section">
-                    <div className="staff-profile-password-heading">
-                      <span className="staff-profile-password-icon"><LockKeyhole size={17} /></span>
-                      <div>
-                        <strong>เปลี่ยนรหัสผ่าน</strong>
-                        <span>ตั้งรหัสผ่านใหม่อย่างน้อย 8 ตัวอักษร</span>
+                  <div className="acct-grid">
+                    <div className="acct-field">
+                      <label htmlFor="staff-profile-name">ชื่อ-นามสกุล</label>
+                      <div className="acct-input">
+                        <UserRound size={17} aria-hidden="true" />
+                        <input
+                          id="staff-profile-name"
+                          value={profileForm.name}
+                          onChange={(e) => setProfileForm(prev => ({ ...prev, name: e.target.value }))}
+                          placeholder="ชื่อ-นามสกุล"
+                          required
+                        />
                       </div>
                     </div>
-                    <div className="staff-profile-password-fields">
-                      <label className="staff-password-field-full">รหัสผ่านเดิม
+
+                    <div className="acct-field">
+                      <label htmlFor="staff-profile-position">ตำแหน่ง</label>
+                      <div className="acct-input">
+                        <BriefcaseBusiness size={17} aria-hidden="true" />
                         <input
-                          className="form-input-light"
+                          id="staff-profile-position"
+                          value={profileForm.position}
+                          onChange={(e) => setProfileForm(prev => ({ ...prev, position: e.target.value }))}
+                          placeholder="เช่น อาจารย์ / เจ้าหน้าที่ธุรการ"
+                          required
+                        />
+                      </div>
+                    </div>
+
+                    <div className="acct-field acct-field-full">
+                      <label htmlFor="staff-profile-email">อีเมล (ใช้เข้าสู่ระบบ)</label>
+                      <div className="acct-input">
+                        <Mail size={17} aria-hidden="true" />
+                        <input
+                          id="staff-profile-email"
+                          type="email"
+                          value={profileForm.email}
+                          onChange={(e) => setProfileForm(prev => ({ ...prev, email: e.target.value }))}
+                          placeholder="อีเมล"
+                          required
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="acct-card-foot">
+                    <button type="submit" className="btn btn-primary acct-btn">
+                      บันทึกข้อมูล
+                    </button>
+                  </div>
+                </form>
+
+                {/* การ์ดที่ 2: เปลี่ยนรหัสผ่าน (แยกจากการบันทึกโปรไฟล์) */}
+                <form
+                  className="acct-card"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void handleChangePassword();
+                  }}
+                >
+                  <div className="acct-card-title">
+                    <span className="acct-card-icon"><LockKeyhole size={17} /></span>
+                    <div>
+                      <strong>เปลี่ยนรหัสผ่าน</strong>
+                      <span>ตั้งรหัสผ่านใหม่อย่างน้อย 8 ตัวอักษร</span>
+                    </div>
+                  </div>
+
+                  <div className="acct-grid">
+                    <div className="acct-field acct-field-full">
+                      <label htmlFor="staff-current-password">รหัสผ่านเดิม</label>
+                      <div className="acct-input">
+                        <LockKeyhole size={17} aria-hidden="true" />
+                        <input
+                          id="staff-current-password"
                           type="password"
                           autoComplete="current-password"
                           value={currentPassword}
                           onChange={event => setCurrentPassword(event.target.value)}
                           placeholder="กรอกรหัสผ่านปัจจุบัน"
                         />
-                      </label>
-                      <label>รหัสผ่านใหม่
+                      </div>
+                    </div>
+                    <div className="acct-field">
+                      <label htmlFor="staff-new-password">รหัสผ่านใหม่</label>
+                      <div className="acct-input">
+                        <LockKeyhole size={17} aria-hidden="true" />
                         <input
-                          className="form-input-light"
+                          id="staff-new-password"
                           type="password"
                           autoComplete="new-password"
                           value={newPassword}
                           onChange={event => setNewPassword(event.target.value)}
                           minLength={8}
+                          placeholder="อย่างน้อย 8 ตัวอักษร"
                         />
-                      </label>
-                      <label>ยืนยันรหัสผ่านใหม่
+                      </div>
+                    </div>
+                    <div className="acct-field">
+                      <label htmlFor="staff-confirm-password">ยืนยันรหัสผ่านใหม่</label>
+                      <div className="acct-input">
+                        <LockKeyhole size={17} aria-hidden="true" />
                         <input
-                          className="form-input-light"
+                          id="staff-confirm-password"
                           type="password"
                           autoComplete="new-password"
                           value={confirmNewPassword}
                           onChange={event => setConfirmNewPassword(event.target.value)}
                           minLength={8}
+                          placeholder="กรอกรหัสผ่านใหม่อีกครั้ง"
                         />
-                      </label>
+                      </div>
+                      {confirmNewPassword && newPassword !== confirmNewPassword && (
+                        <span className="acct-field-error">รหัสผ่านใหม่ทั้งสองช่องไม่ตรงกัน</span>
+                      )}
                     </div>
-                    <button type="button" className="btn btn-secondary staff-profile-password-submit" onClick={() => void handleChangePassword()}>
+                  </div>
+
+                  <div className="acct-card-foot">
+                    <button type="submit" className="btn btn-secondary acct-btn">
                       <LockKeyhole size={15} />
                       เปลี่ยนรหัสผ่าน
                     </button>
-                  </section>
-                </div>
-
-                <div className="staff-profile-dialog-actions account-page-form-actions">
-                  <button type="submit" className="btn btn-primary">
-                    บันทึกข้อมูล
-                  </button>
-                </div>
-              </form>
+                  </div>
+                </form>
+              </div>
             </main>
           </div>
         </div>,
@@ -770,7 +812,7 @@ export const Navbar: React.FC = () => {
 
       {/* Edit Profile Modal */}
       {isEditingProfile && isStudent && typeof document !== 'undefined' && createPortal(
-        <div className="staff-profile-overlay" onClick={() => setIsEditingProfile(false)}>
+        <div className="staff-profile-overlay">
           <div
             className={`staff-profile-edit-dialog${isStudent ? ' student-profile-edit-dialog' : ''}`}
             data-profile-menu-root="true"
@@ -871,14 +913,21 @@ export const Navbar: React.FC = () => {
 
                     <div className="staff-profile-edit-field">
                       <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--navy-800)', display: 'block', marginBottom: 4 }}>
-                        ชั้นปี (คำนวณจากรหัสนักศึกษา)
+                        ชั้นปี (คำนวณอัตโนมัติ)
                       </label>
-                      <input
-                        type="text"
-                        className="form-input-light"
-                        value={calculateStudentYear(currentUser?.studentId, profileForm.year)}
-                        readOnly
-                      />
+                      <div className="staff-profile-input-wrap" style={{ background: '#f1f5f9' }}>
+                        <LockKeyhole size={17} aria-hidden="true" />
+                        <input
+                          type="text"
+                          className="form-input-light"
+                          aria-label="ชั้นปี (คำนวณอัตโนมัติจากรหัสนักศึกษา)"
+                          value={calculateStudentYear(currentUser?.studentId, profileForm.year)}
+                          readOnly
+                          tabIndex={-1}
+                          title={describeStudentYearBasis(currentUser?.studentId)}
+                          style={{ background: '#f1f5f9', color: '#334155', fontWeight: 600, cursor: 'not-allowed' }}
+                        />
+                      </div>
                     </div>
                   </div>
 
@@ -989,7 +1038,7 @@ export const Navbar: React.FC = () => {
                     <label>สิทธิ์การใช้งาน <span>แก้ไขไม่ได้</span></label>
                     <div className="staff-profile-role-badge">
                       <ShieldCheck size={17} aria-hidden="true" />
-                      {currentUser?.role === 'admin' ? 'ผู้ดูแลระบบสูงสุด' : 'เจ้าหน้าที่'}
+                      {currentUser?.role === 'admin' ? 'ผู้ดูแลระบบสูงสุด' : currentUser?.role === 'viewer' ? 'อาจารย์ (ดูอย่างเดียว)' : 'เจ้าหน้าที่'}
                     </div>
                   </div>
 
@@ -1077,7 +1126,7 @@ export const Navbar: React.FC = () => {
 
       {/* Personal Info Modal (ข้อมูลประกอบการพิจารณาทุน) */}
       {isPersonalInfoModalOpen && typeof document !== 'undefined' && createPortal(
-        <div className="staff-profile-overlay" onClick={() => setIsPersonalInfoModalOpen(false)}>
+        <div className="staff-profile-overlay">
           <div
             className="staff-profile-edit-dialog"
             data-profile-menu-root="true"
@@ -1143,7 +1192,7 @@ export const Navbar: React.FC = () => {
 
       {/* Change Password Modal */}
       {isChangingPassword && typeof document !== 'undefined' && createPortal(
-        <div className="staff-profile-overlay" onClick={() => setIsChangingPassword(false)}>
+        <div className="staff-profile-overlay">
           <div
             className="staff-profile-dialog staff-password-dialog"
             data-profile-menu-root="true"
