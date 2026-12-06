@@ -55,6 +55,13 @@ import {
   compareApplicationRecommendations
 } from '../../utils/applicationRecommendation';
 
+/** แปลงค่าจากช่องตัวเลข (อาจเป็นข้อความว่าง) เป็นตัวเลข ว่างหรือไม่ใช่ตัวเลข = 0 */
+const toNumberOrZero = (value: unknown): number => {
+  if (value === '' || value === null || value === undefined) return 0;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+};
+
 type AdminTab = 'applications' | 'scholarships' | 'news' | 'faq' | 'downloads' | 'ratings' | 'email' | 'accounts';
 type PrintListField = 'fullName' | 'studentId' | 'year' | 'scholarshipName';
 
@@ -172,8 +179,9 @@ export const AdminSection: React.FC = () => {
   const [editingSchId, setEditingSchId] = useState<string | null>(null);
   const [schTitle, setSchTitle] = useState('');
   const [schAmount, setSchAmount] = useState('25,000 บาท/ภาคการศึกษา');
-  const [schSlots, setSchSlots] = useState(5);
-  const [schMinGPAX, setSchMinGPAX] = useState(2.75);
+  // ช่องตัวเลขยอมให้ว่างระหว่างพิมพ์ ('' = ยังไม่ได้กรอก) ตรวจตอนกดบันทึก
+  const [schSlots, setSchSlots] = useState<number | ''>(5);
+  const [schMinGPAX, setSchMinGPAX] = useState<number | ''>(2.75);
   const [schTargetYears, setSchTargetYears] = useState<string[]>(['ปี 1', 'ปี 2', 'ปี 3', 'ปี 4']);
   const [schStartDate, setSchStartDate] = useState('');
   const [schDeadline, setSchDeadline] = useState('2026-10-31');
@@ -661,7 +669,7 @@ export const AdminSection: React.FC = () => {
       fullName: appEditData.fullName,
       major: appEditData.major,
       year: appEditData.year,
-      gpax: Number(appEditData.gpax),
+      gpax: toNumberOrZero(appEditData.gpax),
       phone: appEditData.phone,
       email: appEditData.email,
       familyIncome: Number(appEditData.familyIncome) || ((Number(appEditData.fatherIncome || 0) + Number(appEditData.motherIncome || 0)) * 12),
@@ -673,6 +681,14 @@ export const AdminSection: React.FC = () => {
       profilePhoto: appProfilePhoto,
       formData: {
         ...appEditData,
+        // ช่องตัวเลขเก็บเป็นข้อความระหว่างพิมพ์ (ลบจนว่างได้) แปลงเป็นตัวเลขตอนบันทึก
+        gpax: toNumberOrZero(appEditData.gpax),
+        fatherIncome: toNumberOrZero(appEditData.fatherIncome),
+        motherIncome: toNumberOrZero(appEditData.motherIncome),
+        familyIncome: toNumberOrZero(appEditData.familyIncome),
+        siblings: toNumberOrZero(appEditData.siblings),
+        loanAmount: toNumberOrZero(appEditData.loanAmount),
+        partTimeJobIncome: toNumberOrZero(appEditData.partTimeJobIncome),
         activityList: cleanActivityList(appEditData.activityList),
         activities: cleanActivityList(appEditData.activityList).map(a => a.name).filter(Boolean).join(', ') || appEditData.activities,
         reason: (appEditData.reasonsList || []).filter(Boolean).join('\n') || appEditData.reason
@@ -954,11 +970,11 @@ export const AdminSection: React.FC = () => {
       showToast('กรุณาเลือกชั้นปีที่มีสิทธิ์สมัครอย่างน้อย 1 ชั้นปี', 'warning');
       return;
     }
-    if (!Number.isFinite(schMinGPAX) || schMinGPAX < 0 || schMinGPAX > 4) {
+    if (schMinGPAX === '' || !Number.isFinite(schMinGPAX) || schMinGPAX < 0 || schMinGPAX > 4) {
       showToast('กรุณาระบุ GPAX ขั้นต่ำระหว่าง 0.00 ถึง 4.00', 'warning');
       return;
     }
-    if (!Number.isInteger(schSlots) || schSlots < 1) {
+    if (schSlots === '' || !Number.isInteger(schSlots) || schSlots < 1) {
       showToast('กรุณาระบุจำนวนทุนที่เปิดรับให้ถูกต้อง', 'warning');
       return;
     }
@@ -4039,7 +4055,7 @@ export const AdminSection: React.FC = () => {
                           max="4"
                           className="form-input-light"
                           value={appEditData.gpax}
-                          onChange={(e) => setAppEditData({ ...appEditData, gpax: parseFloat(e.target.value) || 0 })}
+                          onChange={(e) => setAppEditData({ ...appEditData, gpax: e.target.value })}
                           required
                         />
                       </div>
@@ -4327,7 +4343,7 @@ export const AdminSection: React.FC = () => {
                             type="number"
                             className="form-input-light"
                             value={appEditData.fatherIncome}
-                            onChange={(e) => setAppEditData({ ...appEditData, fatherIncome: Number(e.target.value) || 0 })}
+                            onChange={(e) => setAppEditData({ ...appEditData, fatherIncome: e.target.value })}
                           />
                         </div>
                         <div>
@@ -4383,7 +4399,7 @@ export const AdminSection: React.FC = () => {
                             type="number"
                             className="form-input-light"
                             value={appEditData.motherIncome}
-                            onChange={(e) => setAppEditData({ ...appEditData, motherIncome: Number(e.target.value) || 0 })}
+                            onChange={(e) => setAppEditData({ ...appEditData, motherIncome: e.target.value })}
                           />
                         </div>
                         <div>
@@ -4425,7 +4441,7 @@ export const AdminSection: React.FC = () => {
                           type="number"
                           className="form-input-light"
                           value={appEditData.familyIncome}
-                          onChange={(e) => setAppEditData({ ...appEditData, familyIncome: Number(e.target.value) || 0 })}
+                          onChange={(e) => setAppEditData({ ...appEditData, familyIncome: e.target.value })}
                         />
                       </div>
 
@@ -4437,7 +4453,7 @@ export const AdminSection: React.FC = () => {
                           type="number"
                           className="form-input-light"
                           value={appEditData.siblings}
-                          onChange={(e) => setAppEditData({ ...appEditData, siblings: Number(e.target.value) || 0 })}
+                          onChange={(e) => setAppEditData({ ...appEditData, siblings: e.target.value })}
                         />
                       </div>
                     </div>
@@ -4467,7 +4483,7 @@ export const AdminSection: React.FC = () => {
                             type="number"
                             className="form-input-light"
                             value={appEditData.loanAmount}
-                            onChange={(e) => setAppEditData({ ...appEditData, loanAmount: Number(e.target.value) || 0 })}
+                            onChange={(e) => setAppEditData({ ...appEditData, loanAmount: e.target.value })}
                           />
                         </div>
                       )}
@@ -4509,7 +4525,7 @@ export const AdminSection: React.FC = () => {
                               type="number"
                               className="form-input-light"
                               value={appEditData.partTimeJobIncome}
-                              onChange={(e) => setAppEditData({ ...appEditData, partTimeJobIncome: Number(e.target.value) || 0 })}
+                              onChange={(e) => setAppEditData({ ...appEditData, partTimeJobIncome: e.target.value })}
                             />
                           </div>
                         </div>
@@ -4910,7 +4926,7 @@ export const AdminSection: React.FC = () => {
                       min="1"
                       max="200"
                       value={schSlots}
-                      onChange={(e) => setSchSlots(Number(e.target.value))}
+                      onChange={(e) => setSchSlots(e.target.value === '' ? '' : Number(e.target.value))}
                       required
                     />
                   </div>
@@ -4928,7 +4944,7 @@ export const AdminSection: React.FC = () => {
                       max="4"
                       step="0.01"
                       value={schMinGPAX}
-                      onChange={(e) => setSchMinGPAX(Number(e.target.value))}
+                      onChange={(e) => setSchMinGPAX(e.target.value === '' ? '' : Number(e.target.value))}
                       required
                     />
                   </div>
