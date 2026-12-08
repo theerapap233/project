@@ -5,6 +5,7 @@ import { Address, ApplicationFormData, UploadedFiles } from '../../types/applica
 import { formatThaiDate } from '../../utils/dateFormatter';
 import { calculateStudentYear, describeStudentYearBasis, DEPARTMENT_MAJOR_OPTIONS, hasFilledPersonalInfo, normalizeMajorName, normalizePersonalInfo } from '../../utils/studentProfile';
 import { ActivityListEditor, cleanActivityList } from './ActivityListEditor';
+import { PersonalInfoSummary } from './PersonalInfoSummary';
 
 const WIZARD_STEPS = [
   { id: 1, label: 'ข้อมูลนักศึกษา' },
@@ -157,6 +158,16 @@ export const ApplicationWizardModal: React.FC = () => {
     if (!isWizardModalOpen || !selectedScholarshipIdForApply) return;
     setFormData(prev => ({ ...prev, scholarshipId: selectedScholarshipIdForApply }));
   }, [isWizardModalOpen, selectedScholarshipIdForApply]);
+
+  // แก้ "ข้อมูลประกอบการพิจารณาทุน" ระหว่างเปิดใบสมัคร → อัปเดตข้อมูลในใบสมัครตาม (ไม่แตะกิจกรรมที่กรอกในใบสมัคร)
+  const personalInfoKey = JSON.stringify(currentUser?.personalInfo ?? null);
+  useEffect(() => {
+    if (!isWizardModalOpen) return;
+    const { hasActivities, activities, activityRole, ...latest } = normalizePersonalInfo(currentUser?.personalInfo);
+    void hasActivities; void activities; void activityRole;
+    setFormData(prev => ({ ...prev, ...latest }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isWizardModalOpen, personalInfoKey]);
 
   if (!isWizardModalOpen) return null;
 
@@ -808,6 +819,11 @@ export const ApplicationWizardModal: React.FC = () => {
                     </p>
                   )}
                 </div>
+
+                <PersonalInfoSummary
+                  info={normalizePersonalInfo(formData)}
+                  onEdit={() => window.dispatchEvent(new CustomEvent('kmutnb:open-personal-info'))}
+                />
 
                 <label className="wizard-consent-card">
                   <input

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useScholarship } from '../../context/ScholarshipContext';
 import { StudentPersonalInfoForm } from '../profile/StudentPersonalInfoForm';
+import { validatePersonalInfo } from '../../utils/personalInfoValidation';
 import {
   calculateStudentYear,
   describeStudentYearBasis,
@@ -57,6 +58,8 @@ export const Navbar: React.FC = () => {
   const [isStaffProfilePageOpen, setIsStaffProfilePageOpen] = useState(false);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [isPersonalInfoModalOpen, setIsPersonalInfoModalOpen] = useState(false);
+  // แสดงข้อความเตือนใต้ช่องหลังกดบันทึกครั้งแรก (ก่อนหน้านั้นไม่เตือน จะได้ไม่แดงทั้งฟอร์มตั้งแต่เปิด)
+  const [showPersonalErrors, setShowPersonalErrors] = useState(false);
   const [isChangingPassword, setIsChangingPassword] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -212,6 +215,20 @@ export const Navbar: React.FC = () => {
   const handleSavePersonalInfo = (event: React.FormEvent) => {
     event.preventDefault();
     if (!currentUser) return;
+
+    const errors = validatePersonalInfo(personalForm);
+    const errorKeys = Object.keys(errors);
+    if (errorKeys.length > 0) {
+      setShowPersonalErrors(true);
+      showToast(`กรอกข้อมูลไม่ครบหรือไม่ถูกต้อง ${errorKeys.length} ช่อง กรุณาตรวจสอบช่องที่เป็นสีแดง`, 'warning');
+      // เลื่อนไปที่ช่องแรกที่ผิด
+      window.setTimeout(() => {
+        const first = document.querySelector<HTMLElement>(`[data-field="${errorKeys[0]}"]`);
+        first?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (first && 'focus' in first && first.tagName !== 'DIV') first.focus({ preventScroll: true });
+      }, 50);
+      return;
+    }
     const hasFamilyIncome = String(personalForm.fatherIncome).trim() !== '' ||
       String(personalForm.motherIncome).trim() !== '';
     const toAmount = (value: number | string) => {
@@ -229,6 +246,7 @@ export const Navbar: React.FC = () => {
     setPersonalForm(
       currentUser?.personalInfo ? normalizePersonalInfo(currentUser.personalInfo) : createEmptyPersonalInfo()
     );
+    setShowPersonalErrors(false);
     setIsProfileMenuOpen(false);
     setIsPersonalInfoModalOpen(true);
   };
@@ -1170,7 +1188,11 @@ export const Navbar: React.FC = () => {
                 </span>
               </div>
 
-              <StudentPersonalInfoForm value={personalForm} onChange={setPersonalForm} />
+              <StudentPersonalInfoForm
+                value={personalForm}
+                onChange={setPersonalForm}
+                errors={showPersonalErrors ? validatePersonalInfo(personalForm) : undefined}
+              />
 
               <div className="staff-profile-dialog-actions">
                 <button

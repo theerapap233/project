@@ -53,6 +53,11 @@ export const Footer: React.FC = () => {
                   ระบบสารสนเทศเพื่องานทะเบียนนักศึกษา
                 </a>
               </li>
+              <li>
+                <a href="https://account.kmutnb.ac.th/site/start" target="_blank" rel="noopener noreferrer">
+                  สำนักคอมพิวเตอร์และเทคโนโลยีสารสนเทศ
+                </a>
+              </li>
             </ul>
           </div>
 
@@ -74,23 +79,31 @@ export const Footer: React.FC = () => {
               ติดต่อ
             </h5>
             <ul>
-              <li>
-                <a href={`tel:${siteSettings.contactPhone.replace(/[^0-9+]/g, '')}`}>
-                  โทร: {siteSettings.contactPhone}
-                </a>
-              </li>
-              <li>
-                <a href={`mailto:${siteSettings.contactEmail}`}>
-                  อีเมล: {siteSettings.contactEmail}
-                </a>
-              </li>
-              {siteSettings.facebookUrl && (
+              {siteSettings.lineUrl && (
                 <li>
-                  <a href={siteSettings.facebookUrl} target="_blank" rel="noopener noreferrer">
-                    Facebook ภาควิชาคณิตศาสตร์
+                  <a href={siteSettings.lineUrl} target="_blank" rel="noopener noreferrer">
+                    Line: {siteSettings.lineUrl.replace(/^https?:\/\//, '')}
                   </a>
                 </li>
               )}
+              {siteSettings.facebookUrl && (
+                <li>
+                  <a href={siteSettings.facebookUrl} target="_blank" rel="noopener noreferrer">
+                    Facebook: ภาควิชาคณิตศาสตร์ มจพ.
+                  </a>
+                </li>
+              )}
+              <li>
+                {/* เปิดหน้าเขียนอีเมลของ Gmail แทน mailto: (เครื่องที่ไม่ได้ตั้งโปรแกรมอีเมลไว้จะได้แค่แท็บว่าง) */}
+                <a
+                  href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(siteSettings.contactEmail)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={`ส่งอีเมลถึง ${siteSettings.contactEmail} ผ่าน Gmail`}
+                >
+                  Email: {siteSettings.contactEmail}
+                </a>
+              </li>
             </ul>
           </div>
         </div>

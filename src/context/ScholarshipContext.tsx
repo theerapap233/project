@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { Scholarship } from '../types/scholarship';
 import { Application, ApplicationStatus, ApplicationFormData, UploadedFiles } from '../types/application';
 import { Announcement, FaqItem, DownloadDoc, SiteSettings, ToastMessage, ToastType } from '../types/common';
@@ -110,6 +110,8 @@ interface ScholarshipContextType {
   openApplicationModal: (schId?: string) => void;
   closeApplicationModal: () => void;
   closeSuccessModal: () => void;
+  /** ส่งคะแนนประเมินความพึงพอใจของใบสมัคร (1–5 ดาว + ความคิดเห็น) */
+  rateApplication: (trackingId: string, rating: number, comment: string) => Promise<boolean>;
   openMyApplications: () => void;
   closeMyApplications: () => void;
   openCommitteeReview: (trackingId: string) => void;
@@ -389,6 +391,11 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const [isCommitteeModalOpen, setIsCommitteeModalOpen] = useState<boolean>(false);
   const [reviewingApplication, setReviewingApplication] = useState<Application | null>(null);
   const [latestTrackingId, setLatestTrackingId] = useState<string>('6504062630012');
+  // รหัสติดตามล่าสุด (อาจเปลี่ยนหลังบันทึกลงฐานข้อมูลเสร็จ) ใช้ตอนส่งคะแนนประเมินซ้ำ
+  const latestTrackingIdRef = useRef(latestTrackingId);
+  useEffect(() => {
+    latestTrackingIdRef.current = latestTrackingId;
+  }, [latestTrackingId]);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState<boolean>(() => !currentUser);
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState<boolean>(false);
@@ -1501,6 +1508,29 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
     setIsSuccessModalOpen(false);
   };
 
+  const rateApplication = async (trackingId: string, rating: number, comment: string): Promise<boolean> => {
+    const safeRating = Math.min(5, Math.max(1, Math.round(rating)));
+    const safeComment = comment.trim().slice(0, 500);
+    setApplications(prev => prev.map(app =>
+      app.trackingId === trackingId
+        ? {
+            ...app,
+            systemRating: safeRating,
+            systemComment: safeComment,
+            formData: app.formData
+              ? { ...app.formData, systemRating: safeRating, systemComment: safeComment }
+              : app.formData
+          }
+        : app
+    ));
+    if (!isSupabaseConfigured()) return true;
+    const saved = await applicationService.updateSystemRating(trackingId, safeRating, safeComment);
+    if (saved) return true;
+    // ใบสมัครเพิ่งส่ง อาจยังบันทึกลงฐานข้อมูลไม่เสร็จ ลองอีกครั้ง
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    return applicationService.updateSystemRating(latestTrackingIdRef.current || trackingId, safeRating, safeComment);
+  };
+
   // หน้าต่าง "ใบสมัครของฉัน" สำหรับนักศึกษาติดตามสถานะ
   const openMyApplications = useCallback(() => {
     setIsMyApplicationsOpen(true);
@@ -1612,6 +1642,8 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
     setApplications(prev => [applicationToSave, ...prev]);
     setLatestTrackingId(trackingId);
     setIsWizardModalOpen(false);
+    // เปิดป๊อปอัพ "ยื่นใบสมัครสำเร็จ" พร้อมให้ประเมินความพึงพอใจ
+    setIsSuccessModalOpen(true);
 
     // บันทึกไปยัง Supabase ในพื้นหลัง (ถ้าเชื่อมต่อ)
     if (isSupabaseConfigured()) {
@@ -2028,6 +2060,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
         openApplicationModal,
         closeApplicationModal,
         closeSuccessModal,
+        rateApplication,
         openMyApplications,
         closeMyApplications,
         openCommitteeReview,

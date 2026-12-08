@@ -424,6 +424,39 @@ export const applicationService = {
     }
   },
 
+  /** บันทึกคะแนนประเมินความพึงพอใจ (1–5 ดาว) และความคิดเห็นหลังยื่นใบสมัคร ลงใน form_data */
+  async updateSystemRating(trackingId: string, rating: number, comment: string): Promise<boolean> {
+    if (!isSupabaseConfigured()) return false;
+    try {
+      const { data: apps, error: findError } = await supabase
+        .from('scholarship_applications')
+        .select('id, form_data')
+        .filter('form_data->>trackingId', 'eq', trackingId)
+        .limit(1);
+      if (findError) throw findError;
+      if (!apps || apps.length === 0) return false;
+
+      const currentFormData = (apps[0].form_data || {}) as Record<string, unknown>;
+      const { data, error } = await supabase
+        .from('scholarship_applications')
+        .update({
+          form_data: {
+            ...currentFormData,
+            systemRating: rating,
+            systemComment: comment,
+            systemRatedAt: new Date().toISOString()
+          }
+        })
+        .eq('id', apps[0].id)
+        .select('id');
+      if (error) throw error;
+      return Array.isArray(data) && data.length > 0;
+    } catch (err) {
+      console.error('Error saving system rating:', err);
+      return false;
+    }
+  },
+
   async updateApplicationDetails(application: Application): Promise<boolean> {
     if (!isSupabaseConfigured()) return false;
 

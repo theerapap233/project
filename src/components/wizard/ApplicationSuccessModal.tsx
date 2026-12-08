@@ -1,16 +1,52 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useScholarship } from '../../context/ScholarshipContext';
 
+const RATING_LABELS = ['', 'ควรปรับปรุงมาก', 'ควรปรับปรุง', 'พอใช้', 'ดี', 'ดีมาก'];
+const MAX_COMMENT = 300;
+
+/**
+ * ป๊อปอัพหลังยื่นใบสมัครสำเร็จ: ต้องให้ดาวประเมิน 1–5 ก่อนปิด
+ * คะแนนจะถูกส่งตอนกด "ปิดหน้าต่าง" หรือ "ดูสถานะใบสมัคร" (ไม่มีปุ่มส่งแยก)
+ */
 export const ApplicationSuccessModal: React.FC = () => {
-  const { 
-    isSuccessModalOpen, 
-    closeSuccessModal, 
+  const {
+    isSuccessModalOpen,
+    closeSuccessModal,
     latestTrackingId,
     currentUser,
-    openMyApplications
+    openMyApplications,
+    rateApplication
   } = useScholarship();
 
+  const [rating, setRating] = useState(0);
+  const [hoverRating, setHoverRating] = useState(0);
+  const [comment, setComment] = useState('');
+  const [showRequired, setShowRequired] = useState(false);
+
+  useEffect(() => {
+    if (!isSuccessModalOpen) return;
+    setRating(0);
+    setHoverRating(0);
+    setComment('');
+    setShowRequired(false);
+  }, [isSuccessModalOpen]);
+
   if (!isSuccessModalOpen) return null;
+
+  const shownRating = hoverRating || rating;
+
+  /** ส่งคะแนน (ทำงานต่อเบื้องหลัง) แล้วปิดป๊อปอัพ */
+  const finish = (openStatus: boolean) => {
+    if (!rating) {
+      setShowRequired(true);
+      return;
+    }
+    if (latestTrackingId) {
+      void rateApplication(latestTrackingId, rating, comment);
+    }
+    closeSuccessModal();
+    if (openStatus) openMyApplications();
+  };
 
   return (
     <div className="modal-backdrop open">
@@ -37,47 +73,84 @@ export const ApplicationSuccessModal: React.FC = () => {
           <h3 style={{ color: 'var(--navy-900)', fontSize: '1.4rem', marginBottom: 8 }}>
             ยื่นใบสมัครสำเร็จเรียบร้อย!
           </h3>
-          <p style={{ color: 'var(--navy-600)', fontSize: '0.95rem', marginBottom: 24 }}>
-            ระบบได้รับข้อมูลการสมัครของท่านแล้ว สามารถใช้รหัสติดตามเพื่อตรวจสอบผลได้ตลอดเวลา
+          <p style={{ color: 'var(--navy-600)', fontSize: '0.95rem', marginBottom: 20 }}>
+            ระบบได้รับข้อมูลการสมัครของท่านแล้ว ตรวจสอบสถานะได้ที่เมนู "ใบสมัครของฉัน"
           </p>
 
-          <div style={{
-            background: 'var(--surface-ground)',
-            border: '2px dashed var(--border-subtle)',
-            borderRadius: 'var(--radius-lg)',
-            padding: 20,
-            marginBottom: 24
-          }}>
-            <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-              รหัสติดตามใบสมัคร (Tracking ID)
+          {/* ประเมินความพึงพอใจ (บังคับให้ดาวก่อนปิด) */}
+          <div className={`rating-box${showRequired && !rating ? ' is-required' : ''}`}>
+            <div className="rating-title">
+              ความพึงพอใจต่อการใช้งานระบบสมัครทุน <span className="student-info-required">*</span>
             </div>
-            <div style={{
-              fontSize: '1.8rem',
-              fontWeight: 700,
-              fontFamily: 'var(--font-mono)',
-              color: 'var(--kmutnb-orange)',
-              letterSpacing: '0.05em',
-              margin: '6px 0'
-            }}>
-              {latestTrackingId}
+            <div className="rating-subtitle">กรุณาให้คะแนน 1–5 ดาว</div>
+            <div
+              className="rating-stars"
+              role="radiogroup"
+              aria-label="คะแนนความพึงพอใจ"
+              aria-required="true"
+              onMouseLeave={() => setHoverRating(0)}
+            >
+              {[1, 2, 3, 4, 5].map(star => (
+                <button
+                  key={star}
+                  type="button"
+                  role="radio"
+                  aria-checked={rating === star}
+                  aria-label={`${star} ดาว ${RATING_LABELS[star]}`}
+                  className={`rating-star${star <= shownRating ? ' is-on' : ''}`}
+                  onMouseEnter={() => setHoverRating(star)}
+                  onFocus={() => setHoverRating(star)}
+                  onBlur={() => setHoverRating(0)}
+                  onClick={() => {
+                    setRating(star);
+                    setShowRequired(false);
+                  }}
+                >
+                  ★
+                </button>
+              ))}
             </div>
-            <div style={{ fontSize: '0.85rem', color: 'var(--navy-700)' }}>
-              กรุณาจดบันทึกหรือถ่ายภาพรหัสนี้ไว้สำหรับติดต่อเจ้าหน้าที่
+            <div className="rating-caption">
+              {shownRating ? RATING_LABELS[shownRating] : 'แตะดาวเพื่อให้คะแนน'}
             </div>
+
+            {showRequired && !rating && (
+              <div className="rating-required-msg" role="alert">
+                กรุณาให้คะแนนก่อนปิดหน้าต่าง
+              </div>
+            )}
+
+            {rating > 0 && (
+              <>
+                <textarea
+                  className="form-input-light rating-comment"
+                  value={comment}
+                  onChange={e => setComment(e.target.value.slice(0, MAX_COMMENT))}
+                  placeholder="ข้อเสนอแนะเพิ่มเติม (ไม่บังคับ)"
+                  rows={3}
+                  aria-label="ข้อเสนอแนะเพิ่มเติม"
+                />
+                <div className="rating-comment-count">{comment.length}/{MAX_COMMENT}</div>
+              </>
+            )}
           </div>
         </div>
 
         <div className="modal-footer" style={{ justifyContent: 'center', gap: 10 }}>
-          <button className="btn btn-secondary btn-sm" onClick={closeSuccessModal}>
+          <button
+            className="btn btn-secondary btn-sm"
+            onClick={() => finish(false)}
+            aria-disabled={!rating}
+            style={!rating ? { opacity: 0.55 } : undefined}
+          >
             ปิดหน้าต่าง
           </button>
           {currentUser?.role === 'student' && (
             <button
               className="btn btn-primary btn-sm"
-              onClick={() => {
-                closeSuccessModal();
-                openMyApplications();
-              }}
+              onClick={() => finish(true)}
+              aria-disabled={!rating}
+              style={!rating ? { opacity: 0.55 } : undefined}
             >
               ดูสถานะใบสมัคร
             </button>

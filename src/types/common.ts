@@ -47,5 +47,7 @@ export interface SiteSettings {
   contactAddress: string;
   tickerText: string;
   facebookUrl?: string;
+  /** ลิงก์ LINE สำหรับติดต่อ (แสดงในส่วนท้ายเว็บ) */
+  lineUrl?: string;
 }
 
