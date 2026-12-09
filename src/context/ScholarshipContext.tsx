@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { Scholarship } from '../types/scholarship';
 import { Application, ApplicationStatus, ApplicationFormData, UploadedFiles } from '../types/application';
 import { Announcement, FaqItem, DownloadDoc, SiteSettings, ToastMessage, ToastType } from '../types/common';
@@ -17,6 +17,7 @@ import { getCurrentAcademicYear } from '../utils/academicCalendar';
 import { applicationMatchesPeriod } from '../utils/applicationPeriod';
 import { normalizeStudentId } from '../utils/studentId';
 import { stripScholarshipCode } from '../utils/scholarshipName';
+import { applyDateStatus, todayInBangkok } from '../utils/scholarshipStatus';
 import { getStudentRegistrationError } from '../utils/studentRegistrationValidation';
 
 export type { StudentAccount, StudentPersonalInfo, StudentRegistrationData };
@@ -240,7 +241,7 @@ export const safeSetLocalStorage = (key: string, value: string) => {
             formData: app.formData
               ? {
                   ...app.formData,
-                  activityList: (app.formData.activityList || []).map(activity => ({ ...activity, photoBase64: null }))
+                  activityList: (app.formData.activityList || []).map(activity => ({ ...activity, photoBase64: null, photos: [] }))
                 }
               : app.formData
           }));
@@ -390,6 +391,17 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const [isMyApplicationsOpen, setIsMyApplicationsOpen] = useState<boolean>(false);
   const [isCommitteeModalOpen, setIsCommitteeModalOpen] = useState<boolean>(false);
   const [reviewingApplication, setReviewingApplication] = useState<Application | null>(null);
+  // สถานะรับสมัครคำนวณอัตโนมัติจากวันเปิด/ปิดรับ (เช็กวันใหม่ทุกนาที เผื่อเปิดเว็บค้างข้ามเที่ยงคืน)
+  const [todayKey, setTodayKey] = useState<string>(() => todayInBangkok());
+  useEffect(() => {
+    const timer = window.setInterval(() => setTodayKey(todayInBangkok()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const scholarshipsWithStatus = useMemo(
+    () => scholarships.map(sch => applyDateStatus(sch, todayKey)),
+    [scholarships, todayKey]
+  );
+
   const [latestTrackingId, setLatestTrackingId] = useState<string>('6504062630012');
   // รหัสติดตามล่าสุด (อาจเปลี่ยนหลังบันทึกลงฐานข้อมูลเสร็จ) ใช้ตอนส่งคะแนนประเมินซ้ำ
   const latestTrackingIdRef = useRef(latestTrackingId);
@@ -1385,17 +1397,30 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }
   };
 
-  const updateScholarship = async (id: string, data: Partial<Scholarship>): Promise<boolean> => {
+  const updateScholarship = async (id: string, rawData: Partial<Scholarship>): Promise<boolean> => {
     if (denyReadOnly()) return false;
+    // ไม่เก็บสถานะที่คำนวณจากวันที่ลงข้อมูลดิบ เก็บแค่สวิตช์ของอาจารย์
+    const { statusReason: _ignoredReason, ...data } = rawData;
+    void _ignoredReason;
+    if (data.status !== undefined && data.manualOpen === undefined) {
+      data.manualOpen = data.status !== 'closed';
+    }
+    const isHideToggle = Object.keys(data).length === 1 && data.isHidden !== undefined;
     if (isSupabaseConfigured()) {
       const saved = await scholarshipService.updateScholarship(id, data);
       if (!saved) {
-        showToast('บันทึกข้อมูลทุนลงฐานข้อมูลไม่สำเร็จ นักศึกษาจะยังเห็นข้อมูลเดิม ถ้ายังไม่เคยรัน ให้รัน supabase/scholarship_programs_write_policy.sql ใน Supabase', 'error');
+        showToast(isHideToggle
+          ? 'ซ่อน/แสดงทุนไม่สำเร็จ ถ้ายังไม่เคยรัน ให้รัน supabase/scholarship_hidden.sql ใน Supabase'
+          : 'บันทึกข้อมูลทุนลงฐานข้อมูลไม่สำเร็จ นักศึกษาจะยังเห็นข้อมูลเดิม ถ้ายังไม่เคยรัน ให้รัน supabase/scholarship_programs_write_policy.sql ใน Supabase', 'error');
         return false;
       }
     }
 
     setScholarships(prev => prev.map(s => s.id === id ? { ...s, ...data } : s));
+    if (isHideToggle) {
+      showToast(data.isHidden ? 'ซ่อนทุนนี้จากนักศึกษาแล้ว' : 'แสดงทุนนี้ให้นักศึกษาเห็นแล้ว', 'success');
+      return true;
+    }
     showToast(isSupabaseConfigured()
       ? 'อัปเดตข้อมูลทุนการศึกษาและบันทึกลง Supabase สำเร็จ'
       : 'อัปเดตข้อมูลทุนการศึกษาสำเร็จ', 'success');
@@ -1489,7 +1514,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }
 
     const targetScholarshipId = schId || selectedScholarshipIdForApply || scholarships[0]?.id;
-    const targetScholarship = scholarships.find(scholarship => scholarship.id === targetScholarshipId);
+    const targetScholarship = scholarshipsWithStatus.find(scholarship => scholarship.id === targetScholarshipId);
 
     if (!targetScholarship || targetScholarship.status === 'closed') {
       showToast('ทุนนี้ปิดรับสมัครแล้ว ไม่สามารถยื่นใบสมัครได้', 'warning');
@@ -1567,7 +1592,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const submitApplication = (data: ApplicationFormData, files: UploadedFiles): string => {
     const today = new Date();
-    const matchedScholarship = scholarships.find(s => s.id === data.scholarshipId);
+    const matchedScholarship = scholarshipsWithStatus.find(s => s.id === data.scholarshipId);
     if (!matchedScholarship) {
       showToast('ไม่พบข้อมูลทุนที่เลือก กรุณาเลือกทุนอีกครั้ง', 'error');
       return '';
@@ -1995,7 +2020,7 @@ export const ScholarshipProvider: React.FC<{ children: React.ReactNode }> = ({ c
   return (
     <ScholarshipContext.Provider
       value={{
-        scholarships,
+        scholarships: scholarshipsWithStatus,
         applications,
         isAdminActive,
         isReadOnlyStaff,

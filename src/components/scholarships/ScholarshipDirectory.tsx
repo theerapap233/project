@@ -9,7 +9,8 @@ export const ScholarshipDirectory: React.FC = () => {
   const [showAllExternal, setShowAllExternal] = useState(false);
 
   // แสดงทุนทั้งหมด รวมทุนที่นักศึกษาสมัครไปแล้ว (การ์ดจะขึ้นป้าย "สมัครแล้ว" และสถานะแทนปุ่มสมัคร)
-  const visibleScholarships = scholarships;
+  // ทุนที่อาจารย์กดซ่อน ไม่แสดงให้นักศึกษาเห็น
+  const visibleScholarships = scholarships.filter(s => !s.isHidden);
 
   // แยกทุนออกเป็น 2 ส่วนชัดเจน: ทุนภายใน vs ทุนภายนอก
   const internalScholarships = useMemo(() => {

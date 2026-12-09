@@ -32,11 +32,20 @@ export interface Application {
   systemComment?: string;
 }
 
-/** กิจกรรมที่นักศึกษาเคยเข้าร่วม (สูงสุด 3 กิจกรรมต่อใบสมัคร) */
+/** รูปภาพประกอบกิจกรรม (ย่อขนาดแล้ว เก็บเป็น data URL) */
+export interface ActivityPhoto {
+  src: string;
+  name: string;
+}
+
+/** กิจกรรมที่นักศึกษาเคยเข้าร่วม (สูงสุด 5 กิจกรรมต่อใบสมัคร กิจกรรมละไม่เกิน 3 รูป) */
 export interface ActivityEntry {
   name: string;
   role: string;
   detail?: string;
+  /** รูปทั้งหมดของกิจกรรม (สูงสุด 3 รูป) */
+  photos?: ActivityPhoto[];
+  /** รูปแรก (เก็บไว้ให้ข้อมูลเดิมที่มีรูปเดียวยังใช้ได้) */
   photoBase64: string | null;
   photoName?: string;
 }

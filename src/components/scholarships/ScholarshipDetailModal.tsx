@@ -1,5 +1,6 @@
 import React from 'react';
 import { useScholarship } from '../../context/ScholarshipContext';
+import { statusLabel } from '../../utils/scholarshipStatus';
 
 export const ScholarshipDetailModal: React.FC = () => {
   const { 
@@ -46,7 +47,7 @@ export const ScholarshipDetailModal: React.FC = () => {
             </span>
             <span className="category-tag">{sch.categoryName}</span>
             <span className={`status-badge ${isClosed ? 'closed' : isClosingSoon ? 'closing_soon' : 'open'}`}>
-              {isClosed ? 'ปิดรับสมัคร' : isClosingSoon ? 'ใกล้ปิดรับสมัคร' : 'เปิดรับสมัคร'}
+              {statusLabel(sch)}
             </span>
           </div>
 
@@ -166,7 +167,7 @@ export const ScholarshipDetailModal: React.FC = () => {
 
         <div className="modal-footer">
           <button type="button" className="btn btn-primary" onClick={handleApply} disabled={isClosed}>
-            {isClosed ? 'ปิดรับสมัครแล้ว' : 'สมัครทุนนี้'}
+            {sch.statusReason === 'not_started' ? 'ยังไม่ถึงวันเปิดรับสมัคร' : isClosed ? 'ปิดรับสมัครแล้ว' : 'สมัครทุนนี้'}
           </button>
         </div>
       </div>

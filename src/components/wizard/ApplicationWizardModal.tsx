@@ -1,10 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { useScholarship } from '../../context/ScholarshipContext';
 import { Address, ApplicationFormData, UploadedFiles } from '../../types/application';
 import { formatThaiDate } from '../../utils/dateFormatter';
 import { calculateStudentYear, describeStudentYearBasis, DEPARTMENT_MAJOR_OPTIONS, hasFilledPersonalInfo, normalizeMajorName, normalizePersonalInfo } from '../../utils/studentProfile';
-import { ActivityListEditor, cleanActivityList } from './ActivityListEditor';
+import { ActivityListEditor, cleanActivityList, getActivityPhotos, MAX_ACTIVITIES, MAX_PHOTOS_PER_ACTIVITY } from './ActivityListEditor';
 import { PersonalInfoSummary } from './PersonalInfoSummary';
 
 const WIZARD_STEPS = [
@@ -99,6 +99,11 @@ export const ApplicationWizardModal: React.FC = () => {
 
   const [step, setStep] = useState<number>(1);
   const [maxStepVisited, setMaxStepVisited] = useState<number>(1);
+  // เปลี่ยนขั้นตอนแล้วเลื่อนกลับขึ้นบนสุด (เดิมค้างตำแหน่งเลื่อนของขั้นก่อนหน้า)
+  const formBodyRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    formBodyRef.current?.scrollTo({ top: 0 });
+  }, [step]);
   const [formData, setFormData] = useState<ApplicationFormData>(createEmptyForm);
   const [files, setFiles] = useState<UploadedFiles>({
     doc1: null,
@@ -173,7 +178,7 @@ export const ApplicationWizardModal: React.FC = () => {
 
   const selectedScholarship = scholarships.find(s => s.id === formData.scholarshipId)
     || scholarships.find(s => s.id === selectedScholarshipIdForApply);
-  const availableScholarships = scholarships.filter(s => s.status !== 'closed');
+  const availableScholarships = scholarships.filter(s => s.status !== 'closed' && !s.isHidden);
   const personalInfoReady = hasFilledPersonalInfo(currentUser?.personalInfo);
 
   const updateField = <K extends keyof ApplicationFormData>(key: K, value: ApplicationFormData[K]) => {
@@ -301,6 +306,8 @@ export const ApplicationWizardModal: React.FC = () => {
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
+    // ส่งได้เฉพาะขั้นสุดท้าย (กัน Enter ในช่องกรอกของขั้นก่อนหน้าส่งฟอร์ม)
+    if (step < WIZARD_STEPS.length) return;
 
     if (step !== WIZARD_STEPS.length) return;
     if (!isStudent) {
@@ -408,7 +415,7 @@ export const ApplicationWizardModal: React.FC = () => {
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="wizard-form-body">
+        <form ref={formBodyRef} onSubmit={handleSubmit} className="wizard-form-body">
           {/* STEP 1: ข้อมูลนักศึกษา (ดึงจากบัญชีที่เข้าสู่ระบบ) */}
           {step === 1 && (
             <div className="wizard-step-pane">
@@ -691,11 +698,11 @@ export const ApplicationWizardModal: React.FC = () => {
                 <div className="wizard-section-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <span className="wizard-section-title-clean">กิจกรรมและจิตอาสา</span>
                   <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                    {(formData.activityList || []).length}/3 กิจกรรม
+                    {(formData.activityList || []).length}/{MAX_ACTIVITIES} กิจกรรม
                   </span>
                 </div>
                 <p style={{ margin: '0 0 14px', fontSize: '0.84rem', color: 'var(--text-muted)', lineHeight: 1.6 }}>
-                  กิจกรรมของมหาวิทยาลัยหรือจิตอาสาที่เคยเข้าร่วม พร้อมรูปภาพประกอบ (ไม่บังคับ สูงสุด 3 กิจกรรม)
+                  กิจกรรมของมหาวิทยาลัยหรือจิตอาสาที่เคยเข้าร่วม พร้อมรูปภาพประกอบ (ไม่บังคับ สูงสุด {MAX_ACTIVITIES} กิจกรรม กิจกรรมละ {MAX_PHOTOS_PER_ACTIVITY} รูป)
                 </p>
                 <ActivityListEditor
                   value={formData.activityList || []}
@@ -802,14 +809,16 @@ export const ApplicationWizardModal: React.FC = () => {
                   {cleanActivityList(formData.activityList).length > 0 ? (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                       {cleanActivityList(formData.activityList).map((a, i) => (
-                        <div key={i} style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-                          {a.photoBase64 ? (
-                            <img src={a.photoBase64} alt={a.name} style={{ width: 72, height: 54, objectFit: 'cover', borderRadius: 6, border: '1px solid var(--border-light)', flexShrink: 0 }} />
-                          ) : null}
-                          <div style={{ fontSize: '0.88rem', color: 'var(--navy-800)', lineHeight: 1.55, minWidth: 0 }}>
-                            <strong>{i + 1}. {a.name}</strong>{a.role ? ` (${a.role})` : ''}
-                            {a.detail && <div style={{ color: 'var(--text-muted)', fontSize: '0.82rem' }}>{a.detail}</div>}
-                          </div>
+                        <div key={i} style={{ fontSize: '0.88rem', color: 'var(--navy-800)', lineHeight: 1.55 }}>
+                          <strong>{i + 1}. {a.name}</strong>{a.role ? ` (${a.role})` : ''}
+                          {a.detail && <div style={{ color: 'var(--text-muted)', fontSize: '0.82rem' }}>{a.detail}</div>}
+                          {getActivityPhotos(a).length > 0 && (
+                            <div style={{ display: 'flex', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
+                              {getActivityPhotos(a).map((photo, p) => (
+                                <img key={p} src={photo.src} alt={`${a.name} รูปที่ ${p + 1}`} style={{ width: 84, height: 63, objectFit: 'cover', borderRadius: 6, border: '1px solid var(--border-light)' }} />
+                              ))}
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -830,7 +839,7 @@ export const ApplicationWizardModal: React.FC = () => {
                     type="checkbox"
                     checked={formData.consent}
                     onChange={(e) => updateField('consent', e.target.checked)}
-                    required
+                    aria-required="true"
                   />
                   <div className="wizard-consent-text">
                     <strong>ข้าพเจ้าขอรับรองว่า</strong> ข้อความและเอกสารหลักฐานทั้งหมดที่ระบุในใบสมัครนี้เป็นความจริงทุกประการ หากตรวจพบข้อความอันเป็นเท็จ ข้าพเจ้ายินยอมให้ตัดสิทธิ์การรับทุนการศึกษาทันที
@@ -871,8 +880,10 @@ export const ApplicationWizardModal: React.FC = () => {
                 {step} / {WIZARD_STEPS.length}
               </span>
 
+              {/* key ต่างกัน: กันไม่ให้ปุ่ม "ถัดไป" กลายเป็นปุ่มส่งฟอร์มกลางการคลิก (ทำให้หน้าเลื่อนลงไปที่ช่องรับรอง) */}
               {step < WIZARD_STEPS.length ? (
                 <button
+                  key="wizard-next"
                   type="button"
                   className="btn-wizard-next"
                   onClick={handleNext}
@@ -885,6 +896,7 @@ export const ApplicationWizardModal: React.FC = () => {
                 </button>
               ) : (
                 <button
+                  key="wizard-submit"
                   type="submit"
                   className="btn-wizard-submit"
                   style={{

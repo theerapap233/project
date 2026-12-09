@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { 
   Pencil, 
   Trash2, 
@@ -13,6 +13,7 @@ import {
   Calendar,
   Plus,
   Eye,
+  EyeOff,
   Check,
   Printer,
   LayoutGrid,
@@ -36,12 +37,13 @@ import { InterviewScheduleModal } from './InterviewScheduleModal';
 import { NewRoundModal, type NewRoundDetails } from './NewRoundModal';
 import { StaffAccountsPanel } from './StaffAccountsPanel';
 import { formatRoundKey, getApplicationRoundKey, getScholarshipRoundLabel } from '../../utils/scholarshipRound';
+import { statusLabel, todayInBangkok } from '../../utils/scholarshipStatus';
 import { formatInterviewDateTime, type InterviewDetails } from '../../utils/interview';
 import { StudentHistoryModal } from './StudentHistoryModal';
 import { StudentsOverview } from './StudentsOverview';
 import { EmailDigestSettingsPanel } from './EmailDigestSettingsPanel';
 import { StudentResultEmailPanel } from './StudentResultEmailPanel';
-import { ActivityListEditor, cleanActivityList } from '../wizard/ActivityListEditor';
+import { ActivityListEditor, cleanActivityList, getActivityPhotos, MAX_ACTIVITIES } from '../wizard/ActivityListEditor';
 import { normalizeStudentId } from '../../hooks/useMyApplications';
 import { Application, ApplicationStatus, ApplicationFormData } from '../../types/application';
 import { Scholarship } from '../../types/scholarship';
@@ -144,6 +146,11 @@ export const AdminSection: React.FC = () => {
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
   const [appModalTab, setAppModalTab] = useState<number>(1);
+  // เปลี่ยนแท็บในหน้าดูใบสมัครแล้วเลื่อนกลับขึ้นบนสุด
+  const reviewScrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    reviewScrollRef.current?.scrollTo({ top: 0 });
+  }, [appModalTab]);
   const [appEditData, setAppEditData] = useState<ApplicationFormData | null>(null);
   const [reviewStatus, setReviewStatus] = useState<ApplicationStatus>('submitted');
   const [printModalState, setPrintModalState] = useState<{
@@ -895,7 +902,8 @@ export const AdminSection: React.FC = () => {
     setSchDeadline(sch.deadline ? sch.deadline.split('T')[0] : '2026-10-31');
     setSchTerm(sch.term || 'ภาคการศึกษาที่ 1');
     setSchScope(sch.scope || 'internal');
-    setSchStatus(sch.status || 'open');
+    // ใช้สวิตช์ของอาจารย์ ไม่ใช่สถานะที่คำนวณจากวันที่ (กันแก้วันแล้วสวิตช์ถูกปิดเอง)
+    setSchStatus(sch.manualOpen === false ? 'closed' : 'open');
     setSchDesc(sch.description || '');
     setSchRequirements(sch.requirements);
     setSchDocuments(sch.documents);
@@ -1064,9 +1072,18 @@ export const AdminSection: React.FC = () => {
     return saved;
   };
 
+  // ซ่อน/แสดงทุนให้นักศึกษาเห็น (ไม่เกี่ยวกับเปิด/ปิดรับสมัคร)
+  const handleToggleScholarshipHidden = async (sch: Scholarship) => {
+    await updateScholarship(sch.id, { isHidden: !sch.isHidden });
+  };
+
   const handleToggleScholarshipStatus = async (sch: Scholarship) => {
-    const nextStatus = sch.status === 'closed' ? 'open' : 'closed';
-    await updateScholarship(sch.id, { status: nextStatus });
+    // สวิตช์ = เปิด/ปิดเอง ส่วนวันที่ระบบคุมให้อัตโนมัติ
+    const turnOn = sch.manualOpen === false;
+    const saved = await updateScholarship(sch.id, { status: turnOn ? 'open' : 'closed', manualOpen: turnOn });
+    if (saved && turnOn && sch.deadline && sch.deadline.slice(0, 10) < todayInBangkok()) {
+      showToast('เปิดสวิตช์แล้ว แต่ทุนนี้หมดเขตรับสมัครแล้ว นักศึกษายังสมัครไม่ได้ กรุณาแก้วันสิ้นสุด หรือกด "เปิดรอบใหม่"', 'warning');
+    }
   };
 
   const handleApplyBulkScholarshipDates = async (event: React.FormEvent) => {
@@ -2706,23 +2723,26 @@ export const AdminSection: React.FC = () => {
           const renderSchCard = (sch: Scholarship) => {
             let statusBg = '#DCFCE7';
             let statusColor = '#166534';
-            let statusText = 'เปิดรับสมัคร';
+            const statusText = statusLabel(sch);
             if (sch.status === 'closing_soon') {
               statusBg = '#FEF3C7';
               statusColor = '#B45309';
-              statusText = 'ใกล้ปิดรับ';
+            } else if (sch.statusReason === 'not_started') {
+              statusBg = '#E0F2FE';
+              statusColor = '#0369A1';
             } else if (sch.status === 'closed') {
               statusBg = '#F1F5F9';
               statusColor = '#64748B';
-              statusText = 'ปิดรับแล้ว';
             }
+            const switchOn = sch.manualOpen !== false;
 
             return (
               <div 
                 key={sch.id}
                 className="admin-sch-box"
                 style={{
-                  background: 'var(--surface-card)',
+                  opacity: sch.isHidden ? 0.62 : 1,
+                  background: sch.isHidden ? '#f8fafc' : 'var(--surface-card)',
                   borderRadius: '16px',
                   border: '1px solid var(--border-light)',
                   boxShadow: 'var(--shadow-xs)',
@@ -2754,6 +2774,33 @@ export const AdminSection: React.FC = () => {
                     </div>
 
                     <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginLeft: 'auto' }}>
+                      {sch.isHidden && (
+                        <span style={{ fontSize: '0.72rem', padding: '3px 8px', borderRadius: '6px', fontWeight: 600, background: '#e2e8f0', color: '#475569' }}>
+                          ซ่อนอยู่
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        aria-pressed={!!sch.isHidden}
+                        aria-label={sch.isHidden ? `แสดงทุน ${sch.title} ให้นักศึกษาเห็น` : `ซ่อนทุน ${sch.title} จากนักศึกษา`}
+                        title={sch.isHidden ? 'ซ่อนอยู่ นักศึกษามองไม่เห็น (กดเพื่อแสดง)' : 'นักศึกษามองเห็น (กดเพื่อซ่อน)'}
+                        onClick={() => handleToggleScholarshipHidden(sch)}
+                        style={{
+                          display: 'grid',
+                          placeItems: 'center',
+                          width: 30,
+                          height: 30,
+                          padding: 0,
+                          border: `1px solid ${sch.isHidden ? '#cbd5e1' : '#e2e8f0'}`,
+                          borderRadius: 8,
+                          background: sch.isHidden ? '#e2e8f0' : '#ffffff',
+                          color: sch.isHidden ? '#475569' : '#64748b',
+                          cursor: 'pointer',
+                          flex: '0 0 auto'
+                        }}
+                      >
+                        {sch.isHidden ? <EyeOff size={15} /> : <Eye size={15} />}
+                      </button>
                       <span style={{
                         fontSize: '0.72rem',
                         padding: '3px 8px',
@@ -2767,9 +2814,9 @@ export const AdminSection: React.FC = () => {
                       <button
                         type="button"
                         role="switch"
-                        aria-checked={sch.status !== 'closed'}
-                        aria-label={sch.status === 'closed' ? `เปิดรับสมัคร ${sch.title}` : `ปิดรับสมัคร ${sch.title}`}
-                        title={sch.status === 'closed' ? 'เปิดรับสมัคร' : 'ปิดรับสมัคร'}
+                        aria-checked={switchOn}
+                        aria-label={switchOn ? `ปิดรับสมัคร ${sch.title}` : `เปิดรับสมัคร ${sch.title}`}
+                        title={switchOn ? 'เปิดอยู่: ระบบเปิด-ปิดตามวันรับสมัครอัตโนมัติ (กดเพื่อปิดเอง)' : 'ปิดอยู่ (กดเพื่อเปิด)'}
                         onClick={() => handleToggleScholarshipStatus(sch)}
                         style={{
                           width: 42,
@@ -2777,7 +2824,7 @@ export const AdminSection: React.FC = () => {
                           padding: 3,
                           border: 0,
                           borderRadius: 999,
-                          background: sch.status === 'closed' ? '#cbd5e1' : '#10b981',
+                          background: switchOn ? '#10b981' : '#cbd5e1',
                           cursor: 'pointer',
                           flex: '0 0 auto',
                           transition: 'background 0.22s ease'
@@ -2791,7 +2838,7 @@ export const AdminSection: React.FC = () => {
                             borderRadius: '50%',
                             background: '#ffffff',
                             boxShadow: '0 1px 4px rgba(15, 23, 42, 0.25)',
-                            transform: sch.status === 'closed' ? 'translateX(0)' : 'translateX(18px)',
+                            transform: switchOn ? 'translateX(18px)' : 'translateX(0)',
                             transition: 'transform 0.22s cubic-bezier(0.16, 1, 0.3, 1)'
                           }}
                         />
@@ -3869,7 +3916,7 @@ export const AdminSection: React.FC = () => {
             {/* Form Body */}
             <form onSubmit={handleSaveReview} style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
               <fieldset disabled={!isEditMode} style={{ border: 'none', padding: 0, margin: 0, display: 'contents' }}>
-                <div style={{ flex: 1, overflowY: 'auto', padding: '24px 28px', display: 'flex', flexDirection: 'column', gap: 20 }}>
+                <div ref={reviewScrollRef} style={{ flex: 1, overflowY: 'auto', padding: '24px 28px', display: 'flex', flexDirection: 'column', gap: 20 }}>
                   {/* TAB 1: ข้อมูลส่วนตัวและการศึกษา */}
                   {appModalTab === 1 && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -4539,7 +4586,7 @@ export const AdminSection: React.FC = () => {
                           กิจกรรมและจิตอาสา
                         </label>
                         <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                          {(appEditData.activityList || []).length}/3 กิจกรรม
+                          {(appEditData.activityList || []).length}/{MAX_ACTIVITIES} กิจกรรม
                         </span>
                       </div>
                       {(appEditData.activityList || []).length === 0 && appEditData.activities ? (
@@ -4995,9 +5042,8 @@ export const AdminSection: React.FC = () => {
                       value={schStatus}
                       onChange={(e) => setSchStatus(e.target.value as 'open' | 'closed' | 'closing_soon')}
                     >
-                      <option value="open">เปิดรับสมัคร</option>
-                      <option value="closing_soon">ใกล้ปิดรับสมัคร</option>
-                      <option value="closed">ปิดรับสมัครแล้ว</option>
+                      <option value="open">เปิด (ระบบเปิด-ปิดตามวันรับสมัครอัตโนมัติ)</option>
+                      <option value="closed">ปิดรับสมัคร (ปิดไว้แม้อยู่ในช่วงวันรับสมัคร)</option>
                     </select>
                   </div>
                 </div>
@@ -5814,15 +5860,19 @@ export const AdminSection: React.FC = () => {
                                 <strong>กิจกรรมที่เคยปฏิบัติ / กิจกรรมจิตอาสา:</strong>{' '}
                                 {fd.activityList?.length
                                   ? fd.activityList.map((activity, index) => (
-                                      <div key={`${activity.name}-${index}`} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginTop: 4, breakInside: 'avoid' }}>
-                                        {activity.photoBase64 ? (
-                                          <img src={activity.photoBase64} alt="" style={{ width: '22mm', height: '16mm', objectFit: 'cover', border: '1px solid #cbd5e1', borderRadius: 2, flexShrink: 0 }} />
-                                        ) : null}
+                                      <div key={`${activity.name}-${index}`} style={{ marginTop: 4, breakInside: 'avoid' }}>
                                         <span>
                                           {index + 1}. {activity.name || 'ไม่ระบุชื่อกิจกรรม'}
                                           {activity.role ? ` (${activity.role})` : ''}
                                           {activity.detail ? <span style={{ display: 'block', color: '#475569' }}>{activity.detail}</span> : null}
                                         </span>
+                                        {getActivityPhotos(activity).length > 0 && (
+                                          <div style={{ display: 'flex', gap: '2mm', marginTop: '1mm' }}>
+                                            {getActivityPhotos(activity).map((photo, p) => (
+                                              <img key={p} src={photo.src} alt="" style={{ width: '22mm', height: '16mm', objectFit: 'cover', border: '1px solid #cbd5e1', borderRadius: 2 }} />
+                                            ))}
+                                          </div>
+                                        )}
                                       </div>
                                     ))
                                   : <span>{fd.activities || 'ไม่มีกิจกรรมระบุ'}{fd.activityRole ? ` (${fd.activityRole})` : ''}</span>}

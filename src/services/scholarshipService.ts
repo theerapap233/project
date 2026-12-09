@@ -24,6 +24,7 @@ interface DbScholarshipProgram {
   funding_source?: string | null;
   pdf_url?: string | null;
   pdf_name?: string | null;
+  is_hidden?: boolean | null;
   created_at: string;
   updated_at: string;
   category?: {
@@ -104,6 +105,8 @@ const mapProgramToScholarship = (row: DbScholarshipProgram): Scholarship => {
     ],
     fundingSource: row.funding_source || 'กองทุนภาควิชาคณิตศาสตร์ คณะวิทยาศาสตร์ประยุกต์ มหาวิทยาลัยเทคโนโลยีพระจอมเกล้าพระนครเหนือ',
     pdfUrl: row.pdf_url || undefined,
+    isHidden: row.is_hidden === true,
+    manualOpen: row.is_open,
     pdfName: row.pdf_name || undefined
   };
 };
@@ -131,7 +134,8 @@ export const scholarshipService = {
     }
 
     try {
-      const { data, error } = await supabase
+      // is_hidden มีเมื่อรัน supabase/scholarship_hidden.sql แล้ว ถ้ายังไม่มีให้ดึงแบบเดิม
+      const fetchPrograms = (withHidden: boolean) => supabase
         .from('scholarship_programs')
         .select(`
           id,
@@ -153,6 +157,7 @@ export const scholarshipService = {
           funding_source,
           pdf_url,
           pdf_name,
+          ${withHidden ? 'is_hidden,' : ''}
           created_at,
           updated_at,
           category:scholarship_categories (
@@ -161,6 +166,11 @@ export const scholarshipService = {
           )
         `)
         .order('created_at', { ascending: true });
+
+      let { data, error } = await fetchPrograms(true);
+      if (error && /is_hidden/.test(error.message || '')) {
+        ({ data, error } = await fetchPrograms(false));
+      }
 
       if (error) throw error;
 
@@ -281,6 +291,7 @@ export const scholarshipService = {
       if (sch.documents !== undefined) updates.documents = sch.documents;
       if (sch.fundingSource !== undefined) updates.funding_source = sch.fundingSource;
       if (sch.pdfUrl !== undefined) updates.pdf_url = sch.pdfUrl || null;
+      if (sch.isHidden !== undefined) updates.is_hidden = sch.isHidden;
       if (sch.pdfName !== undefined) updates.pdf_name = sch.pdfName || null;
       if (sch.startDate !== undefined) updates.application_start_date = sch.startDate || null;
       if (sch.deadline !== undefined) updates.deadline = `${sch.deadline}T00:00:00.000Z`;

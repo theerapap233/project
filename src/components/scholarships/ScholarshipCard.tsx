@@ -1,6 +1,7 @@
 import React from 'react';
 import { Scholarship } from '../../types/scholarship';
 import { formatThaiDate } from '../../utils/dateFormatter';
+import { statusLabel } from '../../utils/scholarshipStatus';
 import { useScholarship } from '../../context/ScholarshipContext';
 import { useMyApplications } from '../../hooks/useMyApplications';
 import { STATUS_META } from '../../utils/applicationStatus';
@@ -44,7 +45,7 @@ export const ScholarshipCard: React.FC<ScholarshipCardProps> = ({ scholarship })
       )}
       <div className="card-top-meta">
         <span className={`card-status-dot ${isClosed ? 'closed' : isClosing ? 'closing' : 'open'}`}>
-          {isClosed ? 'ปิดรับแล้ว' : isClosing ? 'ใกล้ปิดรับ' : 'เปิดรับสมัคร'}
+          {statusLabel(scholarship)}
         </span>
       </div>
 
