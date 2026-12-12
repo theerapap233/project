@@ -21,9 +21,8 @@ export const DownloadsSection: React.FC = () => {
     <section className="section" id="downloads">
       <div className="container" style={{ maxWidth: '1024px' }}>
         <div className="section-header">
-          <span className="section-tag">Downloads</span>
+          <span className="section-tag-minimal">Downloads</span>
           <h2 className="section-title">เอกสารและแบบฟอร์มการสมัคร</h2>
-          <p className="section-subtitle">ดาวน์โหลดแบบฟอร์มทางการที่ใช้ประกอบการยื่นขอรับทุนการศึกษา</p>
         </div>
 
         <div className="download-grid">

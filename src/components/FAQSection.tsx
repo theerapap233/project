@@ -13,7 +13,6 @@ export const FAQSection: React.FC = () => {
         <div className="section-header">
           <span className="section-tag-minimal">FAQ</span>
           <h2 className="section-title">คำถามที่พบบ่อย</h2>
-          <p className="faq-section-subtitle">รวมคำตอบเกี่ยวกับการสมัครทุนการศึกษา</p>
         </div>
 
         <div className="faq-list">
